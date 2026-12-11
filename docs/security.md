@@ -12,6 +12,9 @@ you mount it in.
   refused, and a server path never reaches the browser.
 - **A stored file cannot be replaced**: uploading an existing reference again is
   a `409`.
+- **A stored file is on the disk when it is acknowledged**: an upload, its first
+  use and a returned file are synced before the answer, so a power cut leaves
+  each one whole or absent.
 - **Output is written as text**, never as HTML.
 
 ## What is up to you

@@ -5,6 +5,7 @@ from datetime import timedelta
 from pathlib import Path
 from time import sleep
 
+from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException
 from starlette.requests import Request
 from starlette.responses import JSONResponse
@@ -21,6 +22,7 @@ from func_to_web.web.storage import (
     PUBLISH_ATTEMPTS,
     PUBLISH_PAUSE,
     UPLOADS,
+    durable_names,
     partial_in,
     publish,
 )
@@ -77,6 +79,9 @@ def stored_file(reference: str) -> str:
 
         try:
             os.replace(source, target)
+            # The promotion is what makes the file permanent: lost in a power
+            # cut, the sweep would later delete a file a caller has stored.
+            durable_names(UPLOADS.directory)
 
             return str(target)
         except OSError:
@@ -201,7 +206,10 @@ def uploader(
 
                     file.write(chunk)
 
-            publish(partial, published_of(reference))
+            # Waiting for the disk takes time with a large file: it runs in a
+            # thread so that the server keeps answering meanwhile.
+            await run_in_threadpool(publish, partial,
+                                    published_of(reference))
 
         return JSONResponse({"uploaded": True})
 

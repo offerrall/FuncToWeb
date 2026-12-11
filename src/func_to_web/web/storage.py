@@ -35,6 +35,14 @@ SWEEP_MAX_SECONDS: float = 60 * 60
 
 SWEEPER_NAME: str = "func-to-web-storage-sweeper"
 
+# Bound once, apart from `os`: what reaches the disk does not depend on how a
+# rename is done, which is what tests and Windows retries replace.
+_open, _fsync, _close = os.open, os.fsync, os.close
+
+_READ_WRITE, _READ_ONLY = os.O_RDWR, os.O_RDONLY
+
+_SYNCS_DIRECTORIES: bool = os.name != "nt"
+
 # The sweeper is one per process, not one per router and not one per
 # directory: several spaces mounted together must not each start a thread.
 # The same lock guards what each storage settles, so a policy and the thread
@@ -148,20 +156,54 @@ def partial_in(directory: Path, name: str) -> Iterator[Path]:
 
 
 def publish(partial: Path, target: Path) -> None:
-    """Rename a whole partial file onto its name, atomically.
+    """Rename a whole partial file onto its name, atomically and durably.
 
-    Retried a few times: Windows refuses a rename while anything else holds
-    either name open, and that passes.
+    The bytes reach the disk before the name does, and the name before this
+    returns: after a power cut the file is there whole or not at all, never
+    under its name with its bytes missing. Retried a few times: Windows
+    refuses a rename while anything else holds either name open, and that
+    passes.
     """
+    durable(partial)
+
     for remaining in reversed(range(PUBLISH_ATTEMPTS)):
         try:
             os.replace(partial, target)
-            return
+            break
         except OSError:
             if not remaining:
                 raise
 
             sleep(PUBLISH_PAUSE)
+
+    durable_names(target.parent)
+
+
+def durable(path: Path) -> None:
+    """Wait until a file's bytes are on the disk, not only in memory."""
+    descriptor = _open(path, _READ_WRITE)
+
+    try:
+        _fsync(descriptor)
+    finally:
+        _close(descriptor)
+
+
+def durable_names(directory: Path) -> None:
+    """Wait until the names of a directory are on the disk.
+
+    A rename lives in the directory, so it is that directory that is synced.
+    Windows cannot open a directory for this, and NTFS journals its renames.
+    """
+    if not _SYNCS_DIRECTORIES:
+        return
+
+    descriptor = _open(directory, _READ_ONLY)
+
+    try:
+        _fsync(descriptor)
+    finally:
+        _close(descriptor)
 
 
 def _start_sweeper(needed: bool) -> None:

@@ -97,10 +97,13 @@ storage adds: the `.<uuid>.part` of a partial upload and the 13-byte pending
 prefix. `~p` and `~r` are refused because storage marks its own names with
 them: `~p<date>~` for an upload not yet used, `~r` for a returned file.
 
-**Writing.** An upload is written to a `.part` file and published with
-`os.replace`, so a file appears whole or not at all. Two simultaneous first
-uploads of one reference each write their own `.part`, and one of them wins
-intact; on Windows the replace is retried for a few milliseconds.
+**Writing.** An upload is written to a `.part` file, synced to the disk and
+published with `os.replace`, whose directory is synced too before `/upload`
+answers, so a file appears whole or not at all, also after a power cut. The
+first use of a pending file renames it, and that rename is synced the same way,
+since the sweep would delete a file whose promotion was lost. Two simultaneous
+first uploads of one reference each write their own `.part`, and one of them
+wins intact; on Windows the replace is retried for a few milliseconds.
 
 **Expiry.** One daemon thread per process sweeps both directories every 30 to
 60 minutes (a random interval, so workers drift apart), and once at startup.

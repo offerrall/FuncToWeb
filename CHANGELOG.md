@@ -1,5 +1,17 @@
 # Changelog
 
+## 2.11.1 - 2026-12-11
+
+### Fixed
+
+- Stored files survive a power cut. An upload, a returned file and the first
+  use of an upload, which makes it permanent, were renamed into place without
+  waiting for the disk, so a cut moments later could leave a file under its
+  name with its bytes missing, or let the sweep delete a file already used.
+  Each is now synced to the disk, with its directory, before the server
+  answers; an upload waits for the disk in a thread, so the server keeps
+  answering meanwhile.
+
 ## 2.11.0 - 2026-11-25
 
 ### Changed

@@ -510,6 +510,33 @@ def test_publication_is_a_rename_onto_a_free_name(uploader_client, uploads_dir,
     assert published(uploads_dir, "taken.txt").read_bytes() == b"old"
 
 
+def test_bytes_reach_the_disk_before_the_name_and_the_name_before_the_answer(
+        uploader_client, uploads_dir, monkeypatch):
+    events = []
+    real_fsync = storage_module._fsync
+
+    def fsync(descriptor):
+        kind = "directory" if os.path.isdir(f"/proc/self/fd/{descriptor}") else "file"
+        events.append(("fsync", kind))
+        real_fsync(descriptor)
+
+    class Recorder:
+        def replace(self, source, destination):
+            events.append(("replace", Path(source).name.endswith(".part")))
+            os.replace(source, destination)
+
+    monkeypatch.setattr(storage_module, "_fsync", fsync)
+    monkeypatch.setattr(storage_module, "os", Recorder())
+
+    response = send(uploader_client, "durable.txt", b"payload")
+
+    assert response.status_code == 200
+    expected = [("fsync", "file"), ("replace", True)]
+    if storage_module._SYNCS_DIRECTORIES:
+        expected.append(("fsync", "directory"))
+    assert events == expected
+
+
 def test_partial_file_is_removed_when_the_limit_is_hit(limited_client,
                                                        uploads_dir):
     client = limited_client(4)
