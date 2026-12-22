@@ -102,7 +102,8 @@ POST /{slug}/invoke    decode() → schema.build() → the function → outputs
 
 `decode()` reads the JSON transport and, through FuncToWeb's file resolver,
 swaps each file reference for its local path; `schema.build()` validates and
-builds the arguments. FuncToWeb validates nothing on its own.
+builds the arguments. The one thing FuncToWeb checks on its own is the size of
+each file, because only it has the file.
 
 The public API is what `func_to_web` exports, plus the `schema`, `plan` and
 `html` of a `WebFunction`. `WebFunction.return_parser` and

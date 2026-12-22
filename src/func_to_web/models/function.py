@@ -5,7 +5,7 @@ from inspect import cleandoc
 from pathlib import Path
 from typing import Any
 
-from pytypehint import SchemaValueError, Signature, signature_of
+from pytypehint import FileHint, SchemaValueError, Signature, signature_of
 from pytypehintweb import decode, plan_of
 
 from func_to_web.models.file_defaults import with_references
@@ -164,6 +164,7 @@ def build_prefill(
     data: dict[str, Any],
     *,
     file_resolver: Callable[[str], str] | None = None,
+    file_check: Callable[[str, FileHint], None] | None = None,
 ) -> dict[str, Any]:
     names = {param.name for param in signature.params}
 
@@ -177,7 +178,8 @@ def build_prefill(
 
     partial = replace(signature, params=params)
 
-    return partial.build(decode(partial, data, file_resolver=file_resolver))
+    return partial.build(decode(partial, data, file_resolver=file_resolver,
+                                file_check=file_check))
 
 
 def page_of(

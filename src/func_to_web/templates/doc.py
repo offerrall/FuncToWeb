@@ -22,6 +22,7 @@ Dates and times are ISO text, an enum is its member name, a dataclass is a
 nested object.
 
 200  {"result": {"type": "text", "value": "..."}}
+415  {"detail": "..."}                       the Content-Type is not JSON
 422  {"error": "<ExceptionType>: <message>"}  the body breaks the contract
 500  {"error": "<ExceptionType>: <message>"}  the function or return failed
 

@@ -42,9 +42,14 @@ was:
 
 ```text
 200   it ran, and returned
+415   the body is not sent as JSON  {"detail": "Content-Type must be application/json"}
 422   the input breaks the contract   {"error": "SchemaTypeError: b: expected float, got str"}
 500   the function raised             {"error": "ZeroDivisionError: float division by zero"}
 ```
+
+The body must be sent as `Content-Type: application/json`, as `requests` does
+with `json=`. It is what stops a page of another site from running a function
+through your browser: see [Security](security.md).
 
 A function can be a plain `def` or an `async def`. A plain one runs in a thread,
 so a slow function does not block the server.

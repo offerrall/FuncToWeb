@@ -54,12 +54,10 @@ DataFile = Annotated[str, FileHint(extensions=(".csv",), max_size=2 * MEGABYTE)]
 ```
 
 - **The extension** is checked by the server on every call.
-- **`min_size` and `max_size`** are checked by the browser, before uploading. A
-  script that sends a reference skips them.
+- **`min_size` and `max_size`** are checked by the browser, before uploading,
+  and by the server before the function runs. A file it refuses is not kept.
 - **`max_upload_bytes`**, an option of the application, is the server's limit
   for every file: `/upload` stops reading past it and answers `413`.
-
-If a size must hold whoever the client is, check it inside the function.
 
 ## How long files are kept
 

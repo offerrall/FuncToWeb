@@ -8,6 +8,7 @@ from email.parser import Parser
 from pathlib import Path
 
 import pytest
+from packaging.requirements import Requirement
 
 from func_to_web.config import __version__ as VERSION
 
@@ -70,11 +71,11 @@ EXPECTED_CLASSIFIERS = (
 )
 
 # pytypehint is not listed on purpose: pytypehintweb requires it, so it
-# arrives with it and pinning it twice is one more place to keep in step.
+# arrives with it and declaring it twice is one more place to keep in step.
 EXPECTED_RUNTIME_REQUIREMENTS = (
-    "pytypehintweb==1.5.0",
-    "starlette==0.49.3",
-    "uvicorn==0.38.0",
+    "pytypehintweb>=1.6,<2",
+    "starlette>=0.49.3,<2",
+    "uvicorn>=0.38,<1",
 )
 
 EXPECTED_ASSETS = frozenset({
@@ -402,12 +403,13 @@ def test_wheel_metadata_declares_name(wheel):
     assert metadata["Name"] == "func-to-web"
 
 
-def test_wheel_metadata_pins_runtime_dependencies(wheel):
+def test_wheel_metadata_declares_the_runtime_dependencies(wheel):
     metadata = metadata_of(wheel)
-    runtime = [value for value in metadata.get_all("Requires-Dist", [])
+    runtime = [Requirement(value) for value in metadata.get_all("Requires-Dist", [])
                if "extra ==" not in value]
 
-    assert runtime == list(EXPECTED_RUNTIME_REQUIREMENTS)
+    assert runtime == [Requirement(value)
+                       for value in EXPECTED_RUNTIME_REQUIREMENTS]
 
 
 def test_wheel_metadata_requires_supported_python(wheel):

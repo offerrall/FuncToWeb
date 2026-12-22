@@ -32,6 +32,7 @@ from func_to_web.web.storage import DEFAULT_TTL, RETURNS, UPLOADS
 from func_to_web.web.stream import stream
 from func_to_web.web.upload import (
     checked_limit,
+    checked_size,
     checked_ttl,
     stored_file,
     uploader,
@@ -117,7 +118,8 @@ def _routes(
 
         try:
             values = (build_prefill(web_function.schema, raw,
-                                    file_resolver=stored_file)
+                                    file_resolver=stored_file,
+                                    file_check=checked_size)
                       if raw else None)
             rendered = page_of(web_function, prefill=values, hidden=names,
                                autorun=autorun, hide_title=hide_title,
@@ -148,6 +150,14 @@ def _routes(
 
 
 async def json_body(request: Request) -> dict[str, Any]:
+    # A page of another site can make a browser send a body as text, or with
+    # no type at all, without asking first. Not as JSON: the browser asks this
+    # server for permission, and nothing here grants it.
+    declared = request.headers.get("content-type", "")
+
+    if declared.split(";")[0].strip().lower() != "application/json":
+        raise HTTPException(415, "Content-Type must be application/json")
+
     try:
         raw = await request.json()
     except (json.JSONDecodeError, UnicodeDecodeError) as error:

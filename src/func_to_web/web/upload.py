@@ -5,6 +5,7 @@ from datetime import timedelta
 from pathlib import Path
 from time import sleep
 
+from pytypehint import FileHint
 from starlette.concurrency import run_in_threadpool
 from starlette.exceptions import HTTPException
 from starlette.requests import Request
@@ -94,6 +95,41 @@ def stored_file(reference: str) -> str:
             sleep(PUBLISH_PAUSE)
 
     raise FileNotFoundError(f"File not found: {reference}")
+
+
+def checked_size(reference: str, hint: FileHint) -> None:
+    """Refuse a stored file outside the sizes its field declares.
+
+    It runs before stored_file(), so a refused file is never made permanent.
+    The bare name goes first, as in stored_file(), and again last, in case
+    another execution promotes the pending file meanwhile. A file that is
+    nowhere is left for stored_file() to report.
+    """
+    if hint.min_size is None and hint.max_size is None:
+        return
+
+    try:
+        target = stored_of(reference, UPLOADS.directory)
+    except ValueError:
+        return
+
+    pending = _pending_source(target.name)
+
+    for path in filter(None, (target, pending, target)):
+        try:
+            size = path.stat().st_size
+        except OSError:
+            continue
+
+        if hint.min_size is not None and size < hint.min_size:
+            raise ValueError(f"file too small: {size} bytes, "
+                             f"minimum {hint.min_size}")
+
+        if hint.max_size is not None and size > hint.max_size:
+            raise ValueError(f"file too large: {size} bytes, "
+                             f"maximum {hint.max_size}")
+
+        return
 
 
 def reference_of(path: str) -> str | None:

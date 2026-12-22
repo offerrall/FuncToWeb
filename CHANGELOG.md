@@ -1,5 +1,28 @@
 # Changelog
 
+## 2.12.0 - 2026-12-22
+
+### Security
+
+- **Another site can no longer call a function through a visitor's browser.**
+  `/invoke` and `/invoke-stream` answer `415` unless the request says
+  `Content-Type: application/json`. A browser asks the server for permission
+  before sending that to another site, and FuncToWeb does not give it. Since
+  2.5.0 any type was accepted, and a page of another site could send one that
+  needs no permission. Forms and the SDK already send it. **A script that does
+  not must add it**: `curl --json`, or `json=` in `requests`.
+- **`FileHint`'s `min_size` and `max_size` hold for any client.** The server
+  checks them before the function runs, and before a prefilled form opens; since
+  2.6.0 only the browser did. A pending file that is refused stays pending, so
+  it expires instead of being kept.
+
+### Changed
+
+- Dependencies are ranges instead of exact versions: `pytypehintweb>=1.6,<2`,
+  `starlette>=0.49.3,<2` and `uvicorn>=0.38,<1`. FuncToWeb installs next to
+  other libraries that need them, and their security fixes arrive without
+  waiting for a release of this one.
+
 ## 2.11.1 - 2026-12-11
 
 ### Fixed

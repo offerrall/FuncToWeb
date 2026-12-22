@@ -69,15 +69,9 @@ RETIRED = (
 # stays true the day the adapter publishes something new.
 PACKAGE = "pytypehintweb"
 
-# FileHint's byte bounds belong to the browser. FuncToWeb must not grow a
-# second reader of them: a resolver that stats the file to enforce min_size or
-# max_size would be exactly the duplicated schema validator this release
-# refuses. Prose is free to mention them, so this one is scoped to the package.
-SIZE_BOUND = re.compile(r"\b(min_size|max_size)\b")
-
-# A runtime dependency names one version and one only: `name==1.2.3`, with an
-# optional extras bracket. Anything with a range in it fails this.
-PIN = re.compile(r"[A-Za-z0-9._-]+(\[[A-Za-z0-9,._-]+\])?==[A-Za-z0-9.]+")
+# A runtime dependency names the oldest version that works and the major version
+# that may break it: `name>=1.2,<2`.
+RANGE = re.compile(r"[A-Za-z0-9._-]+>=[0-9.]+,<[0-9]+")
 
 # mypy settings that would hand back what removing untyped_calls_exclude won.
 EXEMPTIONS = frozenset({
@@ -207,21 +201,6 @@ def test_every_allowed_historical_document_still_exists(name, repo_root):
     assert (repo_root / name).is_file()
 
 
-def test_the_package_never_reads_the_file_size_bounds(repo_root):
-    found = []
-
-    for path in sorted((repo_root / "src").rglob("*.py")):
-        if "__pycache__" in path.parts:
-            continue
-
-        found += [f"{relative(path, repo_root)}:{number}"
-                  for number in hits(SIZE_BOUND, path)]
-
-    assert found == [], (
-        "FileHint byte bounds are the browser's; the package must not read "
-        f"them: {', '.join(found)}")
-
-
 def test_the_package_imports_only_the_public_api_of_the_adapter(repo_root):
     """`from pytypehintweb import <names of __all__>`, and nothing else.
 
@@ -301,18 +280,16 @@ def project(repo_root):
         return tomllib.load(file)
 
 
-def test_every_runtime_dependency_is_pinned_to_one_version(repo_root):
-    # The operator, not just the number. A range would let an install pick a
-    # pytypehintweb this release was never run against, and the version test
-    # in test_package.py compares the built metadata against the same
-    # pyproject: relaxing both at once would agree with itself.
-    loose = [requirement
+def test_every_runtime_dependency_is_a_range(repo_root):
+    # An exact version would keep this library from installing next to another
+    # that needs a newer one, and from receiving security fixes.
+    wrong = [requirement
              for requirement in project(repo_root)["project"]["dependencies"]
-             if PIN.fullmatch(requirement) is None]
+             if RANGE.fullmatch(requirement) is None]
 
-    assert loose == [], (
-        "runtime dependencies are pinned to an exact version: "
-        f"{', '.join(loose)}")
+    assert wrong == [], (
+        "runtime dependencies are declared as name>=X,<Y: "
+        f"{', '.join(wrong)}")
 
 
 def test_the_type_checker_keeps_no_exemption_for_the_adapter(repo_root):

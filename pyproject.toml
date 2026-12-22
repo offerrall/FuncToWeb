@@ -25,9 +25,9 @@ classifiers = [
 ]
 
 dependencies = [
-    "pytypehintweb==1.5.0",
-    "starlette==0.49.3",
-    "uvicorn==0.38.0",
+    "pytypehintweb>=1.6,<2",
+    "starlette>=0.49.3,<2",
+    "uvicorn>=0.38,<1",
 ]
 
 [project.optional-dependencies]
@@ -36,9 +36,10 @@ test = [
     "pytest-cov",
     "pytest-asyncio",
     "httpx",
+    "httpx2",
     "build",
     "twine",
-    "fastapi==0.121.1",
+    "fastapi>=0.121.1",
 ]
 test-outputs = [
     "pandas",

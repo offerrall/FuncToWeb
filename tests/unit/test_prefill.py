@@ -451,12 +451,9 @@ def test_wrong_extension_is_a_value_error(stored_file):
     assert "document: not an accepted file type" in str(error.value)
 
 
-# Until 2.6.0 the core stat'ed the file while building the prefill and refused
-# it here for min_size/max_size. pytypehint 1.0.0 never stats, and a stored
-# reference has no bytes the browser can weigh either, so nothing measures it:
-# what is true now is that the page opens and the bounds travel in the plan for
-# a file the visitor picks locally. Asserting a refusal would be asserting a
-# guarantee no layer of this stack still makes.
+# build_prefill() weighs a file only through the file_check it is given, as the
+# router does; these call it without one. The refusal over HTTP is in
+# integration/test_files.py.
 def test_a_stored_file_below_min_size_still_prefills(stored_file, plan_of_page):
     stored_file("small.txt", size=1)
 

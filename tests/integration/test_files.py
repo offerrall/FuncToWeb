@@ -469,33 +469,27 @@ def test_upload_exactly_at_the_global_ceiling_is_stored(client_factory,
     assert len(stored_bytes("ceiling-1.txt")) == CEILING
 
 
-# Where the two byte limits live in 2.6.0.
+# Where the two byte limits live.
 #
-# max_upload_bytes is FuncToWeb's, it counts the bytes of POST /upload as they
-# arrive and answers 413. FileHint(min_size=..., max_size=...) is a rule about
-# a File the visitor picks locally: pytypehintweb reads file.size in the
-# browser and applies it there. Nothing measures bytes server-side any more:
-# pytypehint 1.0.0 does not stat the resolved path during build(), and for a
-# reference already in storage the browser has no bytes to weigh either.
-#
-# The tests below therefore assert the two facts that are true: the ceiling is
-# enforced on the wire, and the field bounds are published in the plan so the
-# browser can enforce them. They replace nine tests that asserted a 422 with
-# "file too small" / "file too large" from build(); that verdict no longer
-# exists at any layer, so renaming them would have kept a promise the stack
-# does not make.
-def test_inside_the_ceiling_but_outside_the_field_bound_still_runs(
-        client_factory, stored_bytes, uploads_dir):
+# max_upload_bytes counts the bytes of POST /upload as they arrive and answers
+# 413. FileHint(min_size=..., max_size=...) belongs to one field: the browser
+# checks it before uploading, and the server weighs the stored file before the
+# function runs, because a script never passes through the browser. The core
+# only declares the bounds: it opens no files.
+def refused(response, message):
+    assert response.status_code == 422
+    assert response.json() == {"error": f"ValueError: {message}"}
+
+
+def test_inside_the_ceiling_but_outside_the_field_bound_is_refused(
+        client_factory, uploads_dir):
     client = client_factory(read_bounded, max_upload_bytes=CEILING)
-    size = 150
-    reference = put_bytes(client, "over-1.txt", size)
+    reference = put_bytes(client, "over-1.txt", 150)
 
-    assert len(stored_bytes(reference)) == size
-
-    response = invoke(client, "read_bounded", {"document": reference})
-
-    assert text_of(response) == "x" * size
-    assert_real_paths(uploads_dir)
+    refused(invoke(client, "read_bounded", {"document": reference}),
+            f"file too large: 150 bytes, maximum {MAXIMUM}")
+    # Still pending: a refused file expires instead of being kept forever.
+    assert not (uploads_dir / reference).exists()
 
 
 def test_file_valid_for_both_limits(client_factory, uploads_dir):
@@ -529,26 +523,61 @@ def test_an_unbounded_field_publishes_no_size_bound(client_factory,
     assert options["maxSize"] is None
 
 
-def test_a_file_under_the_field_minimum_is_not_weighed_server_side(
-        client_factory, uploads_dir):
+@pytest.mark.parametrize("size, message", [
+    (MINIMUM - 1, f"file too small: {MINIMUM - 1} bytes, minimum {MINIMUM}"),
+    (MINIMUM, None),
+    (MAXIMUM, None),
+    (MAXIMUM + 1, f"file too large: {MAXIMUM + 1} bytes, maximum {MAXIMUM}"),
+])
+def test_the_field_bounds_are_inclusive(client_factory, size, message):
     client = client_factory(read_bounded, max_upload_bytes=CEILING)
-    reference = put_bytes(client, "min-under.txt", MINIMUM - 1)
+    reference = put_bytes(client, "edge.txt", size)
 
     response = invoke(client, "read_bounded", {"document": reference})
 
-    assert text_of(response) == "x" * (MINIMUM - 1)
-    assert_real_paths(uploads_dir)
+    if message is None:
+        assert text_of(response) == "x" * size
+    else:
+        refused(response, message)
 
 
-def test_a_file_over_the_field_maximum_is_not_weighed_server_side(
-        client_factory, uploads_dir):
-    client = client_factory(read_bounded, max_upload_bytes=CEILING)
-    reference = put_bytes(client, "max-over.txt", MAXIMUM + 1)
+def test_a_file_already_permanent_is_weighed_too(client_factory, stored_file):
+    client = client_factory(read_bounded)
+    stored_file("kept.txt", size=MAXIMUM + 1)
 
-    response = invoke(client, "read_bounded", {"document": reference})
+    refused(invoke(client, "read_bounded", {"document": "kept.txt"}),
+            f"file too large: {MAXIMUM + 1} bytes, maximum {MAXIMUM}")
 
-    assert text_of(response) == "x" * (MAXIMUM + 1)
-    assert_real_paths(uploads_dir)
+
+def test_the_file_weighed_is_the_one_the_function_gets(client_factory,
+                                                       stored_file):
+    # Two simultaneous uploads can leave a permanent file and a pending one
+    # under the same reference; the function gets the permanent one.
+    client = client_factory(read_bounded)
+    put_bytes(client, "twice.txt", MAXIMUM)
+    stored_file("twice.txt", size=MAXIMUM + 1)
+
+    refused(invoke(client, "read_bounded", {"document": "twice.txt"}),
+            f"file too large: {MAXIMUM + 1} bytes, maximum {MAXIMUM}")
+
+
+def test_every_file_of_a_list_is_weighed(client_factory):
+    client = client_factory(read_bounded_list)
+    good = put_bytes(client, "good.txt", MAXIMUM)
+    bad = put_bytes(client, "bad.txt", MAXIMUM + 1)
+
+    refused(invoke(client, "read_bounded_list", {"documents": [good, bad]}),
+            f"file too large: {MAXIMUM + 1} bytes, maximum {MAXIMUM}")
+
+
+def test_a_missing_file_of_a_bounded_field_is_reported_as_missing(
+        client_factory):
+    client = client_factory(read_bounded)
+
+    response = invoke(client, "read_bounded", {"document": "gone.txt"})
+
+    assert response.json() == {
+        "error": "FileNotFoundError: File not found: gone.txt"}
 
 
 def test_the_size_bound_is_published_inside_a_list(client_factory,
@@ -791,35 +820,27 @@ def test_multiple_suffixes_rejected_by_an_unrelated_extension(client_factory):
     assert "not an accepted file type" in error_of(response)
 
 
-def test_a_manual_client_is_not_stopped_by_the_field_size_bound(
-        client_factory, uploads_dir):
-    # Stated deliberately, because it is the tempting thing to get wrong: a
-    # client that skips the browser skips FileHint's byte bounds with it. The
-    # only server-side limit on bytes is max_upload_bytes, and this file is
-    # well inside the ceiling while being well outside the field bound.
-    client = client_factory(read_bounded, max_upload_bytes=CEILING)
-    reference = put_bytes(client, "manual-1.txt", MAXIMUM + 1)
-
-    response = client.post("/read_bounded/invoke",
-                           json={"document": reference})
-
-    assert text_of(response) == "x" * (MAXIMUM + 1)
-    assert_real_paths(uploads_dir)
-
-
-def test_a_reference_that_never_crossed_the_upload_endpoint_has_no_bound(
-        client_factory, stored_file, uploads_dir):
-    # max_upload_bytes cannot speak for bytes that never reached POST /upload:
-    # this file was written straight into the storage directory. It resolves
-    # and runs, and no layer weighs it.
+def test_a_file_that_never_crossed_the_upload_endpoint_is_weighed(
+        client_factory, stored_file):
+    # Written straight into the storage directory, so max_upload_bytes never
+    # counted it.
     client = client_factory(read_bounded, max_upload_bytes=CEILING)
     reference = stored_file(name="manual-2.txt", size=5)
 
-    response = client.post("/read_bounded/invoke",
-                           json={"document": reference})
+    refused(invoke(client, "read_bounded", {"document": reference}),
+            f"file too small: 5 bytes, minimum {MINIMUM}")
 
-    assert text_of(response) == "x" * 5
-    assert_real_paths(uploads_dir)
+
+def test_a_prefill_outside_the_field_bound_is_refused(client_factory,
+                                                      stored_file):
+    client = client_factory(read_bounded)
+    stored_file(name="manual-4.txt", size=5)
+
+    response = client.get("/read_bounded/", params={
+        "prefill": json.dumps({"document": "manual-4.txt"})})
+
+    assert response.status_code == 400
+    assert "file too small" in response.json()["detail"]
 
 
 def test_a_manual_client_with_a_valid_reference_runs(client_factory,

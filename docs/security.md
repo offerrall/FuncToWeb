@@ -7,6 +7,10 @@ you mount it in.
 
 - **Input is validated before the function runs**, recursively, against the
   signature.
+- **Another site cannot call a function through a visitor's browser**: `/invoke`
+  and `/invoke-stream` only read `application/json`, which a browser does not
+  send to another site without its permission. An application that grants it to
+  any site, with CORS, gives this up.
 - **Files stay in their directories.** A file travels as a bare name, never as a
   path: `..`, separators, absolute paths and symbolic links pointing outside are
   refused, and a server path never reaches the browser.
@@ -23,8 +27,10 @@ you mount it in.
   nothing: put the space behind the authentication of your application.
 - **Execution limits**: time, memory and concurrency.
 - **Keeping or deleting used files**, which FuncToWeb keeps forever.
-- **File sizes that must hold for any client**: `FileHint`'s sizes are checked
-  only by the browser.
+- **How much can be uploaded**: `FileHint`'s sizes are checked before the
+  function runs, once the file has arrived. `max_upload_bytes` cuts an upload
+  short, and there is none by default.
+- **Links with `autorun`**: opening one runs the function.
 - **Error messages**: an exception's message reaches the client as it is.
 - **Hidden values**: `hidden` hides a field but does not lock it, a prefill
   travels in the URL (history, logs), and an embedded page shares its results

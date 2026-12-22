@@ -23,7 +23,7 @@ from func_to_web.outputs import (
 from func_to_web.web.messages import without_storage_paths
 from func_to_web.web.print_capture import PrintCapture
 from func_to_web.web.returned_files import store
-from func_to_web.web.upload import reference_of, stored_file
+from func_to_web.web.upload import checked_size, reference_of, stored_file
 
 
 OK: int = 200
@@ -40,7 +40,8 @@ async def execute(
 ) -> tuple[dict[str, Any], int]:
     try:
         values = decode(web_function.schema, data,
-                        file_resolver=stored_file)
+                        file_resolver=stored_file,
+                        file_check=checked_size)
 
         kwargs = web_function.schema.build(values)
     except Exception as error:

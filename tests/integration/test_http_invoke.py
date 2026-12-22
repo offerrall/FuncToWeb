@@ -158,16 +158,39 @@ def test_json_content_type_is_accepted(adder):
     assert response.status_code == 200
 
 
-def test_absent_content_type_is_accepted(adder):
+def test_absent_content_type_is_refused(adder):
     response = json_post(adder, "/add/invoke", b'{"a": 1}', content_type=None)
 
-    assert response.status_code == 200
-    assert response.json() == {"result": {"type": "text", "value": "3"}}
+    assert response.status_code == 415
+    assert response.json() == {
+        "detail": "Content-Type must be application/json"}
 
 
-def test_text_content_type_does_not_override_a_valid_json_body(adder):
+@pytest.mark.parametrize("route", ["invoke", "invoke-stream"])
+@pytest.mark.parametrize("content_type", [
+    None, "", "text/plain", "text/plain; application/json",
+    "application/x-www-form-urlencoded", "multipart/form-data",
+])
+def test_a_body_another_site_could_send_unasked_never_runs(
+        client_factory, route, content_type):
+    ran = []
+
+    def fire(power: int) -> None:
+        ran.append(power)
+
+    response = json_post(client_factory(fire), f"/fire/{route}",
+                         b'{"power": 1}', content_type=content_type)
+
+    assert response.status_code == 415
+    assert ran == []
+
+
+@pytest.mark.parametrize("content_type", [
+    "application/json; charset=utf-8", "Application/JSON",
+])
+def test_json_content_type_is_read_as_a_media_type(adder, content_type):
     response = json_post(adder, "/add/invoke", b'{"a": 1}',
-                         content_type="text/plain")
+                         content_type=content_type)
 
     assert response.status_code == 200
 
