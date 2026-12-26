@@ -9,7 +9,6 @@ from fastapi.testclient import TestClient
 from func_to_web import (
     Download,
     FileHint,
-    OpenForm,
     WebFunction,
     app_of,
 )
@@ -44,10 +43,7 @@ def edit_product(product_id: int, name: str = "x") -> str:
     return name
 
 
-def select_product(product_id: int = 1) -> Annotated[
-    dict,
-    OpenForm(edit_product, hidden=("product_id",)),
-]:
+def select_product(product_id: int = 1) -> dict:
     """Selects a product."""
     return {"product_id": product_id, "name": "chosen"}
 
@@ -162,14 +158,14 @@ def test_an_uploaded_file_reaches_invoke_under_any_prefix(mounted):
                 headers={"X-File-Reference": "a.txt"})
     response = client.post(f"{prefix}/read/invoke", json={"document": "a.txt"})
 
-    assert response.json() == {"result": {"type": "text", "value": "hello"}}
+    assert response.json() == "hello"
 
 
 def test_returns_is_served_under_any_prefix(mounted):
     client, prefix = mounted
 
     reference = client.post(f"{prefix}/pack/invoke",
-                            json={"seed": 4}).json()["result"]["value"]
+                            json={"seed": 4}).json()["reference"]
     response = client.get(f"{prefix}/returns/{reference}")
 
     assert response.status_code == 200
@@ -180,8 +176,8 @@ def test_the_returns_link_of_an_output_resolves_under_any_prefix(mounted):
     client, prefix = mounted
 
     result = client.post(f"{prefix}/pack/invoke",
-                         json={"seed": 2}).json()["result"]
-    target = urljoin(f"{prefix}/pack/", f"../returns/{result['value']}")
+                         json={"seed": 2}).json()
+    target = urljoin(f"{prefix}/pack/", f"../returns/{result['reference']}")
 
     assert client.get(target).content == b"xx"
 
@@ -192,7 +188,7 @@ def test_invoke_is_served_under_any_prefix(mounted):
     response = client.post(f"{prefix}/add/invoke", json={"a": 1, "b": 2})
 
     assert response.status_code == 200
-    assert response.json() == {"result": {"type": "text", "value": "3"}}
+    assert response.json() == 3
 
 
 def test_invoke_stream_is_served_under_any_prefix(mounted, sse):
@@ -204,8 +200,7 @@ def test_invoke_stream_is_served_under_any_prefix(mounted, sse):
 
     assert response.headers["content-type"].startswith("text/event-stream")
     assert events[0][0] == "start"
-    assert events[-1] == ("result", {"result": {"type": "text",
-                                                "value": "3"}})
+    assert events[-1] == ("result", 3)
 
 
 def test_prefill_is_served_under_any_prefix(mounted, plan_of_page):
@@ -238,33 +233,11 @@ def test_the_served_html_links_its_assets_relatively(mounted):
     assert '"../static/page.js"' in html
 
 
-def test_the_open_form_href_is_relative_under_any_prefix(mounted):
+def test_the_client_can_prefill_a_target_under_any_prefix(mounted, plan_of_page):
+    import json
     client, prefix = mounted
-
-    href = client.post(f"{prefix}/select_product/invoke",
-                       json={"product_id": 7}).json()["result"]["href"]
-
-    assert href.startswith("../edit_product/?")
-
-
-def test_the_open_form_href_resolves_under_any_prefix(mounted):
-    client, prefix = mounted
-
-    href = client.post(f"{prefix}/select_product/invoke",
-                       json={"product_id": 7}).json()["result"]["href"]
-    target = urljoin(f"{prefix}/select_product/", href)
-
-    assert client.get(target).status_code == 200
-
-
-def test_the_open_form_target_opens_prefilled_under_any_prefix(
-    mounted, plan_of_page,
-):
-    client, prefix = mounted
-
-    href = client.post(f"{prefix}/select_product/invoke",
-                       json={"product_id": 7}).json()["result"]["href"]
-    html = client.get(urljoin(f"{prefix}/select_product/", href)).text
+    value = client.post(f"{prefix}/select_product/invoke", json={"product_id": 7}).json()
+    html = client.get(f"{prefix}/edit_product/", params={"prefill": json.dumps(value)}).text
     fields = {field["name"]: field["default"]
               for field in plan_of_page(html)["fields"]}
 
@@ -290,8 +263,8 @@ def test_two_prefixes_in_one_application_do_not_collide():
         first = client.post("/a/add/invoke", json={"a": 1, "b": 2})
         second = client.post("/b/add/invoke", json={"a": 1})
 
-    assert first.json() == {"result": {"type": "text", "value": "3"}}
-    assert second.json() == {"result": {"type": "text", "value": "10"}}
+    assert first.json() == 3
+    assert second.json() == 10
 
 
 def test_two_prefixes_in_one_application_keep_their_own_pages(html_root):

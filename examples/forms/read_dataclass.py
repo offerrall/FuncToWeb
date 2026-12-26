@@ -1,10 +1,10 @@
-"""The values of an opening can be a dataclass instead of a dict."""
+"""Use a GET to load initial values for the client."""
 
 from dataclasses import dataclass
 from datetime import date
 from typing import Annotated
 
-from func_to_web import Min, OpenForm, run
+from func_to_web import Min, Read, run
 
 
 @dataclass
@@ -37,8 +37,8 @@ def edit_booking(
 
 def load_booking(
     booking_id: int = 10,
-) -> Annotated[Booking, OpenForm(edit_booking)]:
-    """Open the editor of a booking, returning the record itself."""
+) -> Booking:
+    """Load values for the editor."""
     booking = BOOKINGS.get(booking_id)
 
     if booking is None:
@@ -48,4 +48,4 @@ def load_booking(
 
 
 if __name__ == "__main__":
-    run([load_booking, edit_booking], title="Bookings")
+    run([Read(load_booking), edit_booking], title="Bookings")

@@ -1,94 +1,60 @@
-# Outputs
+# Results
 
-What the function returns decides what the page shows:
-
-| Return value | Output |
-| --- | --- |
-| `None`, or an empty list | the text `Done` |
-| a pandas or polars `DataFrame`, a 2D numpy array | a table |
-| a Pillow image, a matplotlib figure | an image |
-| a `list` or `tuple` | one output per item, in order |
-| anything else | a text, with `str(value)` |
+Every function returns one value. The response to a successful call is that
+value in portable JSON. The generated page selects a renderer from the return
+annotation at registration. Keys in the response cannot select a renderer.
 
 ```python
-def summary() -> tuple:
-    return "Finished", frame, image   # a text, a table and an image
-```
-
-The annotation plays no part: `-> str`, `-> Any` or none give the same result.
-Only two outputs are declared in it: a file to download and
-[`OpenForm`](prefill.md#openform).
-
-- **Tables** are only those three types; a list of dicts is several texts, and
-  `pd.DataFrame(rows)` makes it a table. Every cell is sent as text.
-- **Images** travel inside the response as a PNG. FuncToWeb never imports
-  Pillow or matplotlib: a function that returns an image has imported them.
-- On the page, each output has buttons to copy it, and images and tables to
-  download them; a table downloads as CSV.
-
-## Downloads
-
-Mark the return with `Download` to offer a file instead of showing it:
-
-```python
-from pathlib import Path
+from dataclasses import dataclass
+from datetime import datetime
 from typing import Annotated
 
-from func_to_web import Download
+from func_to_web import Download, Min, Table, app_of
 
 
-def report() -> Annotated[Path, Download()]:
-    return Path("/tmp/report.pdf")
+@dataclass
+class Lot:
+    units: Annotated[int, Min(0)]
+    made: datetime
 
 
-def invoice() -> Annotated[bytes, Download(filename="invoice.pdf")]:
-    return b"%PDF-1.7 ..."
+def lots(include_empty: bool = False) -> Annotated[list[Lot], Table()]:
+    return [Lot(0, datetime(2026, 1, 1, 8, 30))] if include_empty else []
+
+
+def report() -> Annotated[bytes, Download("report.csv")]:
+    return b"units,made\n"
+
+
+app = app_of([lots, report])
 ```
 
-It accepts a `Path`, a `str` with a path, or `bytes` (with a `filename`), and
-lists of them. The value must be the declared type: returning a `str` where
-`Path` was declared is an error, not a conversion. `filename` can also be a
-function `(value, index) -> str` that names each file of a list.
+| Declaration | JSON and presentation |
+| --- | --- |
+| `str`, `bool`, `int`, `float`, `None` | Scalar or null. Strings are displayed as text. |
+| Records, lists and tuples | Objects and arrays. Nested values retain their structure. |
+| `dict` or `list[dict]` | Open JSON. Use plain dictionaries with string keys, lists, finite numbers, booleans, strings and null. |
+| `Annotated[list[Lot], Table()]` | Array of records. The dataclass defines columns even when there are no rows. Variadic tuples also work. |
+| `Annotated[bytes, Image()]` | A temporary file descriptor with a PNG preview. Supply actual PNG bytes. Only the signature is checked. |
+| `Annotated[Path, Download()]` | A temporary copy with the original basename. |
+| `Annotated[bytes, Download("name.txt")]` | A temporary file with the declared name. |
 
-Downloads mix with other outputs, in order:
+A descriptor contains `url`, `filename`, `media_type` and `reference`.
+Use `url` as returned, including the mount prefix. PNG names are served as
+`image/png` and other files as `application/octet-stream`. Files expire after
+`returns_ttl`, one hour by default. A homogeneous list or variadic tuple of
+paths or bytes can use a single outer `Download` marker. For multiple byte
+files provide `Download(lambda data, i: f"part-{i}.bin")`. The index starts at
+zero. An empty list represents zero downloads.
 
-```python
-def process() -> tuple[str, Annotated[list[Path], Download()]]:
-    return "Finished", [Path("/tmp/a.pdf"), Path("/tmp/b.pdf")]
-```
+PyTypeHint validates typed returns recursively before encoding. Enums use member
+names. Dates, times and datetimes use ISO strings. Ambiguous unions can carry
+`{"$type":"int","$value":1}`. See the exact shape and definitions in
+`/doc/{slug}`. Keep integers within ±(2⁵³−1) or expose identifiers as strings.
+Use explicit conversion for external arrays, dataframes and images.
+[Conversion examples](../examples/outputs_optional/) keep those dependencies
+in the applications that use them.
 
-The file is copied to a returns directory (the original is never moved) and
-served at `/returns/<reference>` for `returns_ttl`, one hour by default.
-`Annotated[Path, Download()] | None` is an optional download; a union of a
-download with a plain type is refused, because the value cannot say which
-branch it came from.
-
-## Errors
-
-If the function raises, the page and the API show the error:
-`{"error": "ZeroDivisionError: float division by zero"}`. A return that breaks
-what was declared, such as a `Download` of the wrong type, is an error too:
-`ReturnContractError: expected bytes for Download, got Path`.
-
-<details>
-<summary>How it works inside</summary>
-
-**Rows are read with `itertuples()`**, not `values.tolist()`, which would turn
-an `int64` column beside a `float64` one into floats (`1200` shown as
-`1200.0`).
-
-**A matplotlib figure is closed** with `pyplot.close()` after saving, when
-`pyplot` is loaded; otherwise pyplot's global registry grows by one figure per
-call.
-
-**A collection that contains itself** is detected by identity and fails as
-`ReturnContractError: recursive output collection`; the same object twice is
-fine.
-
-**The download reference** is the physical file name,
-`<id>.<date><public name>`, so the route can send the public name in
-`Content-Disposition` without keeping any state. The sweep that deletes expired
-returns only removes names it can parse, because the returns directory lives in
-the system's temporary directory beside other programs' files.
-
-</details>
+A missing annotation, `Any`, bare `list`, unmarked `Path` or `bytes`, nested
+view or incompatible mark prevents registration. Wrong returned values produce
+an output error. A function may have changed state before that error.

@@ -12,7 +12,7 @@ def volume(
     width: Annotated[int, Min(1), Max(100)],
     height: Annotated[int, Min(1), Max(100)],
     depth: int = 10,
-) -> float:
+) -> int:
     """Multiply three dimensions."""
     return width * height * depth
 
@@ -26,7 +26,8 @@ run(volume)
 /                 the index, one entry per function
 /volume/          the form
 /volume/invoke    the execution, for any HTTP client
-/doc              the contract of every function, in plain text
+/doc              an index of operations
+/doc/volume       input and output contracts as JSON
 ```
 
 The form knows that `width` and `height` go from 1 to 100 and that `depth` is 10
@@ -39,7 +40,7 @@ curl -X POST -H "Content-Type: application/json" \
 ```
 
 ```json
-{"result": {"type": "text", "value": "120"}}
+120
 ```
 
 ## Several functions
@@ -67,6 +68,7 @@ WebFunction(
     description="",
     slug="",
     capture_prints=None,
+    read_path=None,
 )
 ```
 
@@ -87,7 +89,7 @@ app = app_of(space)
 ```
 
 Both are frozen and can be read: a `WebFunction` holds its `schema`
-(pytypehint's `Signature`), its `plan` (the form, as `/doc` publishes it) and its
+(pytypehint's `Signature`), its `plan` (the form and its result view) and its
 base `html`; a `WebFunctions` holds its `functions`, its `title` and its
 `document`, the text of `/doc`.
 
@@ -175,7 +177,7 @@ Every file in [`examples/`](../examples/) runs on its own
 | [`types/`](../examples/types/), [`validation/`](../examples/validation/) | every type and constraint |
 | [`files/`](../examples/files/) | file parameters, reuse and storage |
 | [`outputs/`](../examples/outputs/), [`outputs_optional/`](../examples/outputs_optional/) | text, downloads, images and tables |
-| [`forms/`](../examples/forms/) | prefill, hidden fields and `OpenForm` |
+| [`forms/`](../examples/forms/) | prefill, hidden fields and GET lookups with `Read` |
 | [`streaming/`](../examples/streaming/) | `print()` as progress |
 | [`fastapi/`](../examples/fastapi/) | `app_of()`, `sdk.js` and modals |
 | [`http/`](../examples/http/) | calling a space from a script |
@@ -184,6 +186,6 @@ Every file in [`examples/`](../examples/) runs on its own
 [`project/`](../examples/project/) holds small complete applications: a todo
 list, the same list stored in a JSON file with
 [pytypehintstore](https://offerrall.github.io/pytypehintstore/), users with a
-photo, bookings and a gallery of outputs. Only `outputs_optional/` and
-`project/gallery.py` need extra libraries (Pillow, matplotlib, pandas, polars or
-numpy), and `project/todo_stored.py` needs pytypehintstore.
+photo, bookings and a gallery. Install the packages imported by the example
+you choose. For instance, the gallery uses FastAPI and Pillow. The optional
+dataframe examples use pandas or polars.

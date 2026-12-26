@@ -104,10 +104,10 @@ def process():
 
 def test_a_returned_file_is_stored_under_its_date(client, returns_dir):
     before = now()
-    result = invoke(client).json()["result"]
+    result = invoke(client).json()
     stored = names_in(returns_dir)
 
-    assert stored == [result["value"]]
+    assert stored == [result["reference"]]
 
     match = RETURNED_PATTERN.match(stored[0])
 
@@ -119,8 +119,8 @@ def test_a_returned_file_is_stored_under_its_date(client, returns_dir):
 def test_the_download_carries_the_public_name_and_never_the_physical_one(
     client,
 ):
-    result = invoke(client).json()["result"]
-    response = client.get(f"/returns/{result['value']}")
+    result = invoke(client).json()
+    response = client.get(f"/returns/{result['reference']}")
     disposition = response.headers["content-disposition"]
 
     assert response.status_code == 200
@@ -278,7 +278,7 @@ def test_a_return_stored_before_the_date_existed_still_downloads(
 def test_without_a_ttl_the_return_carries_no_date(client_factory,
                                                   returns_dir):
     client = client_factory(naming("r.bin"), returns_ttl=None)
-    reference = invoke(client).json()["result"]["value"]
+    reference = invoke(client).json()["reference"]
 
     assert names_in(returns_dir) == [reference]
     assert RETURNED_PATTERN.match(reference) is None
@@ -484,7 +484,7 @@ def test_an_upload_reference_carrying_the_returns_marker_is_refused(
                            headers={"X-File-Reference": "~r0000000001~a.txt"})
 
     assert response.status_code == 400
-    assert response.json() == {"detail": f"X-File-Reference {RESERVED}"}
+    assert response.json() == {"status": 400, "phase": "input", "error": f'X-File-Reference {RESERVED}'}
     assert names_in(uploads_dir) == []
 
 
@@ -493,8 +493,8 @@ def test_the_longest_filename_the_contract_takes_still_fits_the_disk(
 ):
     filename = "n" * (FILENAME_LIMIT - 4) + ".bin"
     client = client_factory(naming(filename), returns_ttl=3600)
-    result = invoke(client).json()["result"]
-    reference = result["value"]
+    result = invoke(client).json()
+    reference = result["reference"]
 
     assert len(filename.encode("utf-8")) == FILENAME_LIMIT
     assert len(reference.encode("utf-8")) == RETURN_LIMIT
@@ -506,14 +506,8 @@ def test_the_longest_filename_the_contract_takes_still_fits_the_disk(
 def test_one_byte_over_that_limit_never_reaches_the_disk(client_factory,
                                                          returns_dir):
     filename = "n" * (FILENAME_LIMIT + 1)
-    client = client_factory(naming(filename))
-    response = invoke(client)
-
-    assert response.status_code == 500
-    assert response.json() == {
-        "error": f"ReturnContractError: Download filename: is longer than "
-                 f"{FILENAME_LIMIT} bytes, got {filename!r}"
-    }
+    with pytest.raises(ValueError, match="longer than"):
+        client_factory(naming(filename))
     assert names_in(returns_dir) == []
 
 

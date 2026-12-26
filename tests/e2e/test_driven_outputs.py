@@ -8,27 +8,31 @@ IMAGE = "#result .ftw-output-image img"
 
 TEXT = "#result .ftw-output-text .ftw-output-value"
 
-pandas = pytest.importorskip("pandas")
-PIL_Image = pytest.importorskip("PIL.Image")
+from dataclasses import dataclass
+from io import BytesIO
+from typing import Annotated
+from func_to_web import Table, Image
+from PIL import Image as PNG
 
 
-def as_table(rows: int = 2):
-    """Returns a table."""
-    return pandas.DataFrame({"a": list(range(rows)), "b": ["x"] * rows})
+@dataclass
+class Row:
+    a: int
+    b: str
 
 
-def as_image(size: int = 4):
-    """Returns an image."""
-    return PIL_Image.new("RGB", (size, size), (10, 20, 30))
+def as_table(rows: int = 2) -> Annotated[list[Row], Table()]:
+    return [Row(n, "x") for n in range(rows)]
 
 
-def as_several(size: int = 3):
-    """Returns text, a table and an image."""
-    return (
-        "first",
-        pandas.DataFrame({"n": list(range(size))}),
-        PIL_Image.new("RGB", (size, size), (200, 100, 50)),
-    )
+def as_image(size: int = 4) -> Annotated[bytes, Image()]:
+    buffer = BytesIO()
+    PNG.new("RGB", (size, size), (10, 20, 30)).save(buffer, "PNG")
+    return buffer.getvalue()
+
+
+def as_several(size: int = 3) -> list[int]:
+    return list(range(size))
 
 
 SPACE = [as_table, as_image, as_several]
@@ -62,31 +66,26 @@ def test_the_table_csv_button_downloads_the_same_data(open_page):
     ]
 
 
-def test_an_image_is_drawn_from_the_data_url(open_page):
+def test_an_image_is_drawn_from_the_return_url(open_page):
     page = open_page(SPACE, "as_image")
 
     page.click("#submit")
     page.wait_for_selector(IMAGE)
 
-    assert page.get_attribute(IMAGE, "src").startswith("data:image/png;base64,")
+    assert "/returns/" in page.get_attribute(IMAGE, "src")
+    page.wait_for_function("() => document.querySelector('img.ftw-output-img').naturalWidth === 4")
     assert page.evaluate(
         "() => { const img = document.querySelector("
         "'#result .ftw-output-image img'); "
         "return img.complete && img.naturalWidth; }") == 4
 
 
-def test_several_outputs_keep_their_return_order(open_page):
+def test_a_list_is_one_value(open_page):
     page = open_page(SPACE, "as_several")
-
     page.click("#submit")
-    page.wait_for_selector(IMAGE)
-
-    assert page.locator("#result > .ftw-output").count() == 3
-    assert [
-        element.get_attribute("class").split()[1]
-        for element in page.locator("#result > .ftw-output").all()
-    ] == ["ftw-output-text", "ftw-output-table", "ftw-output-image"]
-    assert page.text_content(TEXT) == "first"
+    page.wait_for_selector(TEXT)
+    assert page.locator("#result > .ftw-output").count() == 1
+    assert page.text_content(TEXT) == "[\n  0,\n  1,\n  2\n]"
 
 
 def test_a_second_run_replaces_every_output(open_page):

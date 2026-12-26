@@ -1,8 +1,8 @@
-"""hidden carries a parameter into the opened form without showing it."""
+"""Use a GET to load initial values for the client."""
 
 from typing import Annotated
 
-from func_to_web import Choices, Min, OpenForm, run
+from func_to_web import Choices, Min, Read, run
 
 INVOICES: dict[str, float] = {
     "INV-001": 120.5,
@@ -31,10 +31,10 @@ def register_payment(
 
 def pay_invoice(
     reference: Reference = "INV-001",
-) -> Annotated[dict, OpenForm(register_payment, hidden=("reference",))]:
-    """Open the payment form of an invoice, without showing its reference."""
+) -> dict:
+    """Load values for the editor."""
     return {"reference": reference, "amount": INVOICES[reference]}
 
 
 if __name__ == "__main__":
-    run([pay_invoice, register_payment], title="Billing")
+    run([Read(pay_invoice), register_payment], title="Billing")

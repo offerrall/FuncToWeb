@@ -356,7 +356,7 @@ await run({
                 "#result .ftw-output-error"));
 
         check("the submit refuses a file of the wrong type",
-              shown !== null && shown.textContent.includes("document"),
+              shown !== null && shown.textContent.includes("Document"),
               shown === null ? "" : shown.textContent);
         equal("nothing was uploaded", uploadRequests(page.win), []);
         equal("nothing was run", requested(page.win, "invoke-stream").length, 0);

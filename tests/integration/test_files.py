@@ -175,7 +175,7 @@ def invoke(client, slug, payload, prefix=""):
 def text_of(response):
     assert response.status_code == 200
 
-    return response.json()["result"]["value"]
+    return response.json()
 
 
 def error_of(response):
@@ -242,7 +242,7 @@ def test_a_rejected_prefill_names_the_file_not_its_path(client_factory,
 
     assert response.status_code == 400
     assert f"not an accepted file type: {reference!r}" in (
-        response.json()["detail"])
+        response.json()["error"])
     assert not carries(response.text, uploads_dir)
 
 
@@ -452,7 +452,7 @@ def test_upload_above_the_global_ceiling_is_refused(client_factory,
     response = upload(client, "big-1.txt", b"x" * (CEILING + 1))
 
     assert response.status_code == 413
-    assert response.json()["detail"] == (
+    assert response.json()["error"] == (
         f"uploaded file exceeds the maximum size of {CEILING} bytes"
     )
     assert list(uploads_dir.iterdir()) == []
@@ -478,7 +478,7 @@ def test_upload_exactly_at_the_global_ceiling_is_stored(client_factory,
 # only declares the bounds: it opens no files.
 def refused(response, message):
     assert response.status_code == 422
-    assert response.json() == {"error": f"ValueError: {message}"}
+    assert response.json() == {"status": 422, "phase": "input", "error": f'ValueError: {message}'}
 
 
 def test_inside_the_ceiling_but_outside_the_field_bound_is_refused(
@@ -576,8 +576,7 @@ def test_a_missing_file_of_a_bounded_field_is_reported_as_missing(
 
     response = invoke(client, "read_bounded", {"document": "gone.txt"})
 
-    assert response.json() == {
-        "error": "FileNotFoundError: File not found: gone.txt"}
+    assert response.json() == {"status": 422, "phase": "input", "error": 'FileNotFoundError: File not found: gone.txt'}
 
 
 def test_the_size_bound_is_published_inside_a_list(client_factory,
@@ -671,10 +670,8 @@ def test_the_same_reference_verdict_arrives_over_the_stream(client_factory,
 
     name, payload = sse(response.text)[-1]
 
-    assert name == "result"
-    assert payload == {
-        "error": "FileNotFoundError: File not found: sse-ghost.txt"
-    }
+    assert name == "error"
+    assert payload == {"status": 422, "phase": "input", "error": 'FileNotFoundError: File not found: sse-ghost.txt'}
     assert RECEIVED == []
 
 
@@ -714,7 +711,7 @@ def test_a_valid_file_also_flows_through_the_stream(client_factory, sse):
     name, payload = sse(response.text)[-1]
 
     assert name == "result"
-    assert payload["result"]["value"] == "x" * 80
+    assert payload == "x" * 80
 
 
 def test_an_accepted_extension_runs(client_factory):
@@ -840,7 +837,7 @@ def test_a_prefill_outside_the_field_bound_is_refused(client_factory,
         "prefill": json.dumps({"document": "manual-4.txt"})})
 
     assert response.status_code == 400
-    assert "file too small" in response.json()["detail"]
+    assert "file too small" in response.json()["error"]
 
 
 def test_a_manual_client_with_a_valid_reference_runs(client_factory,

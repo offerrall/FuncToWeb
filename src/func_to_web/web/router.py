@@ -22,7 +22,10 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 
 from func_to_web.config import checked_returns_dir, checked_uploads_dir
 from func_to_web.models.function import WebFunction, build_prefill, page_of
-from func_to_web.models.functions import FormAction, FunctionInput, space_of
+from func_to_web.models.functions import FunctionInput, space_of
+from func_to_web.models.read import PARAMETER, arguments
+from func_to_web.models.return_parser import media_type
+from func_to_web.templates.doc import contract
 from func_to_web.templates.index import index_of
 from func_to_web.templates.theme import Theme, checked_theme
 from func_to_web.web.execution import execute
@@ -90,9 +93,25 @@ def static_asset(name: str) -> Path | None:
 def _routes(
     web_function: WebFunction,
     capture_prints: bool,
-    form: FormAction | None,
     theme: Theme,
 ) -> list[Route]:
+    async def invoke_data(request: Request, data: dict[str, Any]) -> JSONResponse:
+        value, status = await execute(web_function, data, prefix=request.scope.get("root_path", ""))
+        return JSONResponse(value, status_code=status)
+
+    if web_function.read_path is not None:
+        names = PARAMETER.findall(web_function.read_path)
+
+        async def read(request: Request) -> JSONResponse:
+            path = {key: request.path_params[key] for key in names}
+            try:
+                data = arguments(web_function.schema, path, request.query_params.multi_items())
+            except ValueError as error:
+                raise HTTPException(422, str(error)) from error
+            return await invoke_data(request, data)
+
+        return [Route(web_function.read_path, read, methods=["GET"])]
+
     base = page_of(web_function, theme=theme)
 
     def page(request: Request) -> HTMLResponse:
@@ -132,14 +151,12 @@ def _routes(
             ) from error
 
     async def invoke(request: Request) -> JSONResponse:
-        data = await json_body(request)
-        envelope, status = await execute(web_function, data, form=form)
-        return JSONResponse(envelope, status_code=status)
+        return await invoke_data(request, await json_body(request))
 
     async def invoke_stream(request: Request) -> StreamingResponse:
         data = await json_body(request)
         return stream(web_function, data, capture_prints=capture_prints,
-                      form=form)
+                      prefix=request.scope.get("root_path", ""))
 
     slug = web_function.slug
     return [
@@ -160,7 +177,7 @@ async def json_body(request: Request) -> dict[str, Any]:
 
     try:
         raw = await request.json()
-    except (json.JSONDecodeError, UnicodeDecodeError) as error:
+    except (ValueError, RecursionError) as error:
         raise HTTPException(422, "body must be valid JSON") from error
 
     if type(raw) is not dict:
@@ -185,7 +202,7 @@ def boolean_query(value: str | None, name: str) -> bool:
 def json_query(value: str, name: str) -> Any:
     try:
         return json.loads(value)
-    except json.JSONDecodeError as error:
+    except (ValueError, RecursionError) as error:
         raise HTTPException(400, f"{name} must be valid JSON") from error
 
 
@@ -233,7 +250,6 @@ def app_of(
         routes.extend(_routes(
             web_function,
             captures_prints(web_function, capture_prints),
-            web_functions.forms.get(web_function.slug),
             chosen,
         ))
 
@@ -249,11 +265,19 @@ def app_of(
                 raise HTTPException(404) from error
 
             return FileResponse(path, filename=filename,
-                                media_type="application/octet-stream")
+                                media_type=media_type(filename))
 
         routes.append(Route("/returns/{reference}", returned,
                             methods=["GET"]))
         RETURNS.adopt(returns_root, returns)
+
+    contracts = {entry.slug: contract(entry) for entry in web_functions.functions}
+
+    def describe(request: Request) -> JSONResponse:
+        item = contracts.get(request.path_params["slug"])
+        if item is None:
+            raise HTTPException(404, "Unknown function")
+        return JSONResponse(item)
 
     def documentation(request: Request) -> PlainTextResponse:
         return PlainTextResponse(web_functions.document)
@@ -284,6 +308,7 @@ def app_of(
         return HTMLResponse(index_of(web_functions, ".", chosen))
 
     routes.extend([
+        Route("/doc/{slug}", describe, methods=["GET"]),
         Route("/doc", documentation, methods=["GET"]),
         Route("/static/{name:path}", static, methods=["GET"]),
         Route("/", index, methods=["GET"]),
@@ -291,7 +316,7 @@ def app_of(
 
     async def http_error(request: Request, error: Exception) -> JSONResponse:
         assert isinstance(error, HTTPException)
-        return JSONResponse({"detail": error.detail},
+        return JSONResponse({"error": error.detail, "phase": "input", "status": error.status_code},
                             status_code=error.status_code,
                             headers=error.headers)
 

@@ -1,13 +1,15 @@
 import time
 from typing import Annotated
 
-import pandas
+from dataclasses import dataclass
+from io import BytesIO
+from func_to_web import Image as Preview, Table
 import pytest
 from fastapi import FastAPI
 from fastapi.responses import Response
 from PIL import Image
 
-from func_to_web import Download, OpenForm, app_of
+from func_to_web import Download, app_of
 
 CASES = [
     "text",
@@ -30,7 +32,7 @@ STUB = (
     "event: start\n"
     "data: {}\n\n"
     "event: result\n"
-    'data: {"result": {"type": "mystery", "value": "?"}}\n\n'
+    'data: {broken\n\n'
 )
 
 
@@ -62,14 +64,20 @@ def as_printing(lines: int = 3) -> str:
     return "printed answer"
 
 
-def as_table(seed: int = 1) -> pandas.DataFrame:
-    """Answers with a table."""
-    return pandas.DataFrame({"name": ["ada", "alan"], "score": [10, 20]})
+@dataclass
+class Row:
+    name: str
+    score: int
 
 
-def as_image(seed: int = 1) -> Image.Image:
-    """Answers with an image."""
-    return Image.new("RGB", (8, 4), (200, 30, 30))
+def as_table(seed: int = 1) -> Annotated[list[Row], Table()]:
+    return [Row("ada", 10), Row("alan", 20)]
+
+
+def as_image(seed: int = 1) -> Annotated[bytes, Preview()]:
+    out = BytesIO()
+    Image.new("RGB", (8, 4), (200, 30, 30)).save(out, "PNG")
+    return out.getvalue()
 
 
 def as_download(seed: int = 1) -> Annotated[bytes, Download("out.txt")]:
@@ -87,9 +95,7 @@ def edit(product_id: int, name: str = "x") -> str:
     return name
 
 
-def as_form(product_id: int = 7) -> Annotated[
-    dict, OpenForm(edit, hidden=("product_id",))
-]:
+def as_form(product_id: int = 7) -> dict:
     """Answers by opening another form."""
     return {"product_id": product_id, "name": "chosen"}
 
@@ -114,7 +120,7 @@ def test_outputs_render_in_a_real_browser(verify, app_factory, case):
 
 @pytest.mark.browser
 @pytest.mark.slow
-def test_an_output_the_client_cannot_render_is_refused(verify):
+def test_malformed_json_is_refused(verify):
     app = FastAPI()
 
     @app.post("/tools/as_broken/invoke-stream")

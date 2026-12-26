@@ -44,14 +44,14 @@ RETIRED = (
         HISTORICAL,
     ),
     (
-        "a build()-time size verdict the core no longer produces",
+        "a size verdict outside upload validation",
         re.compile(r"file too small", re.IGNORECASE),
-        HISTORICAL,
+        {*HISTORICAL, "src/func_to_web/web/upload.py"},
     ),
     (
-        "a build()-time size verdict the core no longer produces",
+        "a size verdict outside upload validation",
         re.compile(r"file too large", re.IGNORECASE),
-        HISTORICAL,
+        {*HISTORICAL, "src/func_to_web/web/upload.py"},
     ),
     (
         # Only an exact pin of a version this release moved past. A bare

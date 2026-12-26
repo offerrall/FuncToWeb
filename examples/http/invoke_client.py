@@ -23,8 +23,8 @@ CASES = (
 )
 
 
-def invoke(slug: str, payload: dict) -> tuple[int, dict]:
-    """POST a JSON body to {slug}/invoke and return status and envelope."""
+def invoke(slug: str, payload: dict) -> tuple[int, object]:
+    """POST a JSON body to {slug}/invoke and return status and value."""
     request = Request(
         f"{BASE}{PREFIX}/{slug}/invoke",
         data=json.dumps(payload).encode("utf-8"),
@@ -53,9 +53,9 @@ def main() -> None:
     print()
 
     for slug, payload in CASES:
-        status, envelope = invoke(slug, payload)
+        status, value = invoke(slug, payload)
 
-        print(status, json.dumps(envelope, ensure_ascii=False))
+        print(status, json.dumps(value, ensure_ascii=False))
 
 
 if __name__ == "__main__":

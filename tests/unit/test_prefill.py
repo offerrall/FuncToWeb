@@ -614,7 +614,7 @@ def test_hidden_hides_but_does_not_pin_the_prefilled_value(client_factory):
 
     response = client.post("/counted/invoke", json={"task_id": 9})
 
-    assert response.json()["result"]["value"] == "9"
+    assert response.json() == "9"
 
 
 def test_hidden_without_prefill_builds_a_fresh_page():
@@ -656,7 +656,7 @@ def test_prefill_that_is_not_valid_json_is_rejected(client_factory):
     response = client.get("/http_task/", params={"prefill": "{not json"})
 
     assert response.status_code == 400
-    assert response.json()["detail"] == "prefill must be valid JSON"
+    assert response.json()["error"] == "prefill must be valid JSON"
 
 
 def test_prefill_root_that_is_not_an_object_is_rejected(client_factory):
@@ -665,7 +665,7 @@ def test_prefill_root_that_is_not_an_object_is_rejected(client_factory):
     response = client.get("/http_task/", params={"prefill": "[1, 2]"})
 
     assert response.status_code == 400
-    assert response.json()["detail"] == "prefill must be a JSON object"
+    assert response.json()["error"] == "prefill must be a JSON object"
 
 
 def test_unknown_prefill_field_over_http_is_rejected(client_factory):
@@ -675,7 +675,7 @@ def test_unknown_prefill_field_over_http_is_rejected(client_factory):
                           params={"prefill": json.dumps({"nope": 1})})
 
     assert response.status_code == 400
-    assert response.json()["detail"] == "unknown prefill field: 'nope'"
+    assert response.json()["error"] == "unknown prefill field: 'nope'"
 
 
 def test_wrong_prefill_type_over_http_is_rejected(client_factory):
@@ -685,7 +685,7 @@ def test_wrong_prefill_type_over_http_is_rejected(client_factory):
                           params={"prefill": json.dumps({"task_id": "dos"})})
 
     assert response.status_code == 400
-    assert response.json()["detail"] == "task_id: expected int, got str"
+    assert response.json()["error"] == "task_id: expected int, got str"
 
 
 def test_prefill_breaking_a_constraint_over_http_is_rejected(client_factory):
@@ -695,7 +695,7 @@ def test_prefill_breaking_a_constraint_over_http_is_rejected(client_factory):
                           params={"prefill": json.dumps({"title": "ab"})})
 
     assert response.status_code == 400
-    assert response.json()["detail"] == "title: too short: 2 chars, minimum 3"
+    assert response.json()["error"] == "title: too short: 2 chars, minimum 3"
 
 
 def test_unknown_enum_member_over_http_is_rejected(client_factory):
@@ -705,7 +705,7 @@ def test_unknown_enum_member_over_http_is_rejected(client_factory):
         "/http_task/", params={"prefill": json.dumps({"priority": "URGENT"})})
 
     assert response.status_code == 400
-    assert response.json()["detail"] == "priority: expected Priority, got str"
+    assert response.json()["error"] == "priority: expected Priority, got str"
 
 
 def test_non_iso_date_over_http_is_rejected(client_factory):
@@ -715,7 +715,7 @@ def test_non_iso_date_over_http_is_rejected(client_factory):
         "/http_task/", params={"prefill": json.dumps({"due": "30/07/2026"})})
 
     assert response.status_code == 400
-    assert response.json()["detail"] == "due: expected date, got str"
+    assert response.json()["error"] == "due: expected date, got str"
 
 
 def test_hidden_that_is_not_valid_json_is_rejected(client_factory):
@@ -724,7 +724,7 @@ def test_hidden_that_is_not_valid_json_is_rejected(client_factory):
     response = client.get("/http_task/", params={"hidden": "[not json"})
 
     assert response.status_code == 400
-    assert response.json()["detail"] == "hidden must be valid JSON"
+    assert response.json()["error"] == "hidden must be valid JSON"
 
 
 def test_hidden_that_is_not_an_array_is_rejected(client_factory):
@@ -734,7 +734,7 @@ def test_hidden_that_is_not_an_array_is_rejected(client_factory):
                           params={"hidden": json.dumps({"a": 1})})
 
     assert response.status_code == 400
-    assert response.json()["detail"] == "hidden must be a JSON array"
+    assert response.json()["error"] == "hidden must be a JSON array"
 
 
 def test_hidden_with_non_string_elements_is_rejected(client_factory):
@@ -744,7 +744,7 @@ def test_hidden_with_non_string_elements_is_rejected(client_factory):
                           params={"hidden": json.dumps(["a", 1])})
 
     assert response.status_code == 400
-    assert response.json()["detail"] == "hidden must contain only strings"
+    assert response.json()["error"] == "hidden must contain only strings"
 
 
 def test_unknown_hidden_name_over_http_is_accepted(client_factory):
@@ -818,7 +818,7 @@ def test_missing_file_prefill_over_http_is_rejected(client_factory):
         params={"prefill": json.dumps({"document": "nope.txt"})})
 
     assert response.status_code == 400
-    assert response.json()["detail"] == "File not found: nope.txt"
+    assert response.json()["error"] == "File not found: nope.txt"
 
 
 def test_traversing_file_prefill_over_http_is_rejected(client_factory):
@@ -829,7 +829,7 @@ def test_traversing_file_prefill_over_http_is_rejected(client_factory):
         params={"prefill": json.dumps({"document": "../evil.txt"})})
 
     assert response.status_code == 400
-    assert response.json()["detail"] == (
+    assert response.json()["error"] == (
         "invalid file reference '../evil.txt': is not a file of the storage "
         "directory")
 
@@ -842,7 +842,7 @@ def test_absolute_file_prefill_over_http_is_rejected(client_factory):
         params={"prefill": json.dumps({"document": "/etc/passwd"})})
 
     assert response.status_code == 400
-    assert response.json()["detail"] == (
+    assert response.json()["error"] == (
         "invalid file reference '/etc/passwd': is not a file of the storage "
         "directory")
 
@@ -857,5 +857,5 @@ def test_wrong_extension_prefill_over_http_is_rejected(client_factory,
         params={"prefill": json.dumps({"document": "notes.pdf"})})
 
     assert response.status_code == 400
-    assert response.json()["detail"].startswith(
+    assert response.json()["error"].startswith(
         "document: not an accepted file type")

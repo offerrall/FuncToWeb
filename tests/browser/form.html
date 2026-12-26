@@ -68,7 +68,7 @@ await run({
 
         equal("every parameter gets a top level field",
               [...doc.getElementById("fields").children]
-                  .map((field) => field.querySelector(".pth-label").textContent),
+                  .map((field) => field.querySelector(".pth-label").textContent.toLowerCase()),
               FIELDS);
 
         const submit = doc.getElementById("submit");
@@ -235,7 +235,7 @@ await run({
               group.querySelector(".pth-group") !== null);
         equal("its members become fields of their own",
               [...group.querySelectorAll(".pth-group > .pth-field")]
-                  .map((field) => field.querySelector(".pth-label").textContent),
+                  .map((field) => field.querySelector(".pth-label").textContent.toLowerCase()),
               ["street", "city"]);
         equal("it reads its defaults as an object",
               form.read().where, { street: "Main", city: "Madrid" });
@@ -279,7 +279,7 @@ await run({
             () => page.doc.querySelector("#result .ftw-output-error"));
 
         check("the submit refuses and says what to fix",
-              shown !== null && shown.textContent.includes("Fix: title"),
+              shown !== null && shown.textContent.includes("Fix: Title"),
               shown === null ? "" : shown.textContent);
         equal("nothing was sent to the server",
               requested(page.win, "invoke-stream").length, 0);
@@ -289,18 +289,14 @@ await run({
         const query = `hidden=${encodeURIComponent('["token"]')}`;
         const { doc, win } = await openPage(`echo/?${query}`);
 
-        equal("the hidden parameter is not mounted",
+        equal("only visible parameters are presented",
               [...doc.getElementById("fields").children]
-                  .map((field) => field.querySelector(".pth-label").textContent),
+                  .filter((field) => field.getClientRects().length > 0)
+                  .map((field) => field.querySelector(".pth-label").textContent.toLowerCase()),
               FIELDS.filter((name) => name !== "token"));
-
-        check("no label on the page names it",
-              [...doc.querySelectorAll(".pth-label")]
-                  .every((label) => label.textContent !== "token"));
-        check("nothing of it is shown to the user",
-              !doc.getElementById("fields").textContent.includes("token"));
-        check("no input holds its value",
+        check("no visible input holds the hidden value",
               [...doc.querySelectorAll("input")]
+                  .filter((field) => field.getClientRects().length > 0)
                   .every((input) => input.value !== "secret"));
 
         doc.getElementById("submit").click();

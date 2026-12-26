@@ -68,9 +68,9 @@ def assert_stream_shape(events):
     names = names_of(events)
 
     assert names[0] == "start"
-    assert names[-1] == "result"
+    assert names[-1] in ("result", "error")
     assert names.count("start") == 1
-    assert names.count("result") == 1
+    assert names.count("result") + names.count("error") == 1
     assert set(names[1:-1]) <= {"print"}
 
 
@@ -126,7 +126,7 @@ def test_unicode_travels_unescaped(client_factory, sse):
     events = sse(body)
 
     assert printed_text(events) == "áéí 你好 \U0001f600\n"
-    assert envelope_of(events) == {"result": {"type": "text", "value": "ñ"}}
+    assert envelope_of(events) == "ñ"
     assert "你好" in body
     assert "\\u" not in body
 
@@ -172,7 +172,7 @@ def test_text_containing_a_data_prefix_does_not_break_the_parser(
     assert printed_text(events) == (
         "data: {\"result\": \"spoofed\"}\nevent: result\n\ndata: more\n"
     )
-    assert envelope_of(events) == {"result": {"type": "text", "value": "ok"}}
+    assert envelope_of(events) == "ok"
 
 
 def test_result_event_carries_the_output(client_factory, scalar, sse):
@@ -180,10 +180,10 @@ def test_result_event_carries_the_output(client_factory, scalar, sse):
 
     events = sse(post_stream(client, "add", a=1, b=2).text)
 
-    assert envelope_of(events) == {"result": {"type": "text", "value": "3"}}
+    assert envelope_of(events) == 3
 
 
-def test_validation_error_travels_inside_the_result(
+def test_validation_error_travels_as_a_terminal_event(
     client_factory, printing, sse
 ):
     client = client_factory(printing)
@@ -193,11 +193,11 @@ def test_validation_error_travels_inside_the_result(
     assert response.status_code == 200
     assert_stream_shape(events)
     assert printed_text(events) == ""
-    assert set(envelope_of(events)) == {"error"}
+    assert set(envelope_of(events)) == {"error", "phase", "status"}
     assert envelope_of(events)["error"]
 
 
-def test_function_error_travels_inside_the_result(
+def test_function_error_travels_as_a_terminal_event(
     client_factory, failing, sse
 ):
     client = client_factory(failing)
@@ -205,10 +205,10 @@ def test_function_error_travels_inside_the_result(
     events = sse(response.text)
 
     assert response.status_code == 200
-    assert envelope_of(events) == {"error": "RuntimeError: boom"}
+    assert envelope_of(events) == {"status": 500, "phase": "execution", "error": 'RuntimeError: boom'}
 
 
-def test_output_error_travels_inside_the_result(client_factory, sse):
+def test_output_error_travels_as_a_terminal_event(client_factory, sse):
     class Unprintable:
         def __str__(self):
             raise RuntimeError("cannot render")
@@ -224,7 +224,8 @@ def test_output_error_travels_inside_the_result(client_factory, sse):
     assert response.status_code == 200
     assert_stream_shape(events)
     assert printed_text(events) == "before the output fails\n"
-    assert envelope_of(events) == {"error": "RuntimeError: cannot render"}
+    assert events[-1][0] == "error"
+    assert envelope_of(events)["phase"] == "output"
 
 
 def test_function_without_prints_emits_only_start_and_result(
@@ -245,7 +246,7 @@ def test_function_returning_none_reports_done(client_factory, sse):
     events = sse(post_stream(client, "silent", a=1).text)
 
     assert names_of(events) == ["start", "result"]
-    assert envelope_of(events) == {"result": {"type": "text", "value": "Done"}}
+    assert envelope_of(events) is None
 
 
 def test_async_function_streams_and_returns(client_factory, sse):
@@ -258,9 +259,7 @@ def test_async_function_streams_and_returns(client_factory, sse):
 
     assert names_of(events) == ["start", "print", "result"]
     assert printed_text(events) == "from a coroutine\n"
-    assert envelope_of(events) == {
-        "result": {"type": "text", "value": "async done"}
-    }
+    assert envelope_of(events) == "async done"
 
 
 @pytest.mark.parametrize(
@@ -290,7 +289,7 @@ def test_event_order_puts_prints_between_start_and_result(
     names = names_of(sse(post_stream(client, "chatty", times=2).text))
 
     assert names[0] == "start"
-    assert names[-1] == "result"
+    assert names[-1] in ("result", "error")
     assert names.count("print") == len(names) - 2
     assert names.count("print") >= 1
 
@@ -350,9 +349,7 @@ def test_every_event_carries_exactly_one_data_line(client_factory, sse):
         assert sum(1 for line in block.split("\n")
                    if line.startswith("data: ")) == 1
 
-    assert envelope_of(sse(body)) == {
-        "result": {"type": "text", "value": "line one\nline two"}
-    }
+    assert envelope_of(sse(body)) == "line one\nline two"
 
 
 def test_stream_closes_right_after_the_result_block(
@@ -398,8 +395,8 @@ def test_exception_does_not_leave_the_stream_hanging(
     body = post_stream(client, "boom", a=1).text
 
     assert body.endswith("\n\n")
-    assert names_of(sse(body)) == ["start", "result"]
-    assert envelope_of(sse(body)) == {"error": "RuntimeError: boom"}
+    assert names_of(sse(body)) == ["start", "error"]
+    assert envelope_of(sse(body)) == {"status": 500, "phase": "execution", "error": 'RuntimeError: boom'}
 
 
 def test_print_events_arrive_before_the_function_returns(

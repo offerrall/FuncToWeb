@@ -1,13 +1,12 @@
 import json
 import os
 from typing import Annotated
-from urllib.parse import urljoin
 
 import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from func_to_web import Download, FileHint, OpenForm, WebFunction, app_of
+from func_to_web import Download, FileHint, WebFunction, app_of
 from func_to_web.models.function import SLUG_PATTERN
 from func_to_web.models.functions import space_of
 
@@ -91,7 +90,7 @@ def plain(value: str = "v") -> str:
 
 
 def downloader_named(filename):
-    def produced(seed: int = 1) -> Annotated[bytes, Download(filename)]:
+    def produced(seed: int = 1) -> Annotated[bytes, Download(lambda item, index: filename)]:
         """Produces a named file."""
         return b"payload"
 
@@ -99,8 +98,7 @@ def downloader_named(filename):
 
 
 def opener_returning(value):
-    def opened(seed: int = 1) -> Annotated[dict, OpenForm(loader,
-                                                          hidden=("note",))]:
+    def opened(seed: int = 1) -> dict:
         """Opens the loader form."""
         return {"note": value}
 
@@ -165,7 +163,7 @@ def stamp_reference(client):
 
     assert stored.status_code == 200
 
-    return stored.json()["result"]["value"]
+    return stored.json()["reference"]
 
 
 def upload_with(client, reference):
@@ -296,7 +294,7 @@ def test_return_frontier_serves_only_its_own_directory(
     outside.write_text("secret", encoding="utf-8")
 
     stored = space_client.post("/s/stamped/invoke", json={"seed": 1})
-    reference = stored.json()["result"]["value"]
+    reference = stored.json()["reference"]
 
     assert (returns_dir / reference).is_file()
     assert space_client.get(f"/s/returns/{reference}").status_code == 200
@@ -436,7 +434,7 @@ def test_download_filename_frontier_stays_in_the_returns_directory(
 
     body = response.json()
 
-    assert ("result" in body) != ("error" in body)
+    assert ("reference" in body) != ("error" in body)
     assert not contains_stack_trace(response.text)
 
     for path in tree_of(tmp_path) - before:
@@ -445,7 +443,7 @@ def test_download_filename_frontier_stays_in_the_returns_directory(
     if response.status_code != 200:
         return
 
-    reference = body["result"]["value"]
+    reference = body["reference"]
 
     assert "/" not in reference
     assert "\\" not in reference
@@ -466,39 +464,10 @@ def test_download_filename_frontier_refuses_a_traversing_name(
 
 
 @pytest.mark.parametrize("vector", MALICIOUS)
-def test_open_form_href_frontier_stays_relative(tolerant_factory, vector):
-    client = tolerant_factory([opener_returning(vector), loader], prefix="/s")
+def test_data_never_directs_navigation(tolerant_factory, vector):
+    client = tolerant_factory(opener_returning(vector), prefix="/s")
     response = client.post("/s/opened/invoke", json={"seed": 1})
-
-    assert response.status_code == 200
-
-    href = response.json()["result"]["href"]
-
-    assert href.startswith("../loader/?")
-    assert not href.lower().startswith(("http:", "https:", "javascript:",
-                                        "data:", "file:", "//"))
-    assert "\n" not in href
-    assert "\r" not in href
-    assert "<" not in href
-    assert "\\" not in href
-
-    followed = client.get(urljoin("http://testserver/s/opened/", href))
-
-    assert followed.status_code == 200
-    assert is_html(followed)
-    assert "<script>alert" not in followed.text
-    assert not contains_stack_trace(followed.text)
-
-
-def test_open_form_href_never_targets_a_foreign_path(tolerant_factory):
-    client = tolerant_factory([opener_returning("x"), loader], prefix="/s")
-    href = client.post(
-        "/s/opened/invoke", json={"seed": 1}
-    ).json()["result"]["href"]
-
-    resolved = urljoin("http://testserver/s/opened/", href)
-
-    assert resolved.startswith("http://testserver/s/loader/?")
+    assert response.json() == {"note": vector}
 
 
 def test_injected_markup_is_escaped_everywhere_it_is_served(tolerant_factory):

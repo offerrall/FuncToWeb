@@ -59,7 +59,7 @@ async function load(options = {}) {
     const fields = makeElement("div", { id: "fields" });
 
     document.byId.set("functoweb-plan", makeElement("script", {
-        textContent: JSON.stringify(options.plan ?? { fields: [] }),
+        textContent: JSON.stringify({ output: { view: "json" }, fields: [], ...options.plan }),
     }));
     document.byId.set("functoweb-hidden", makeElement("script", {
         textContent: JSON.stringify(options.hidden ?? []),
@@ -154,7 +154,7 @@ test("renders the output carried by a well formed stream", async () => {
     const page = await load();
     const cards = await page.send([
         sse("start", {}),
-        sse("result", { result: { type: "text", value: "hello" } }),
+        sse("result", "hello"),
     ]);
 
     assert.deepEqual(cards, ["ftw-output-text"]);
@@ -164,7 +164,7 @@ test("renders the output carried by a well formed stream", async () => {
 test("posts the form body to the streaming endpoint", async () => {
     const page = await load({ form: { body: { a: 1 } } });
 
-    await page.send([sse("result", { result: { type: "text", value: "x" } })]);
+    await page.send([sse("result", "x")]);
 
     assert.equal(page.calls.length, 1);
     assert.equal(page.calls[0].url, "./invoke-stream");
@@ -195,7 +195,7 @@ test("shows a running card while the stream is open", async () => {
 test("reconstructs an event whose data spans several lines", async () => {
     const page = await load();
     const cards = await page.send([
-        'event: result\ndata: {"result":\ndata: {"type":"text","value":"multi"}}\n\n',
+        'event: result\ndata:  \ndata: "multi"\n\n',
     ]);
 
     assert.deepEqual(cards, ["ftw-output-text"]);
@@ -205,7 +205,7 @@ test("reconstructs an event whose data spans several lines", async () => {
 test("reconstructs an event split into single byte chunks", async () => {
     const page = await load();
     const cards = await page.send(
-        splitBytes(sse("result", { result: { type: "text", value: "piña ✅" } }), 1));
+        splitBytes(sse("result", "piña ✅"), 1));
 
     assert.deepEqual(cards, ["ftw-output-text"]);
     assert.equal(page.message(), "piña ✅");
@@ -214,7 +214,7 @@ test("reconstructs an event split into single byte chunks", async () => {
 test("reconstructs events when a chunk ends inside the blank separator",
      async () => {
     const page = await load();
-    const body = 'event: result\ndata: {"result":{"type":"text","value":"cut"}}\n';
+    const body = 'event: result\ndata: "cut"\n';
     const cards = await page.send([body, "\n"]);
 
     assert.deepEqual(cards, ["ftw-output-text"]);
@@ -225,7 +225,7 @@ test("reconstructs two events arriving inside a single chunk", async () => {
     const page = await load();
     const cards = await page.send([
         sse("print", { text: "one" })
-        + sse("result", { result: { type: "text", value: "two" } }),
+        + sse("result", "two"),
     ]);
 
     assert.deepEqual(cards, ["ftw-output-stdout", "ftw-output-text"]);
@@ -234,7 +234,7 @@ test("reconstructs two events arriving inside a single chunk", async () => {
 test("accepts an event using crlf line endings", async () => {
     const page = await load();
     const cards = await page.send([
-        'event: result\r\ndata: {"result":{"type":"text","value":"crlf"}}\r\n\r\n',
+        'event: result\r\ndata: "crlf"\r\n\r\n',
     ]);
 
     assert.deepEqual(cards, ["ftw-output-text"]);
@@ -244,7 +244,7 @@ test("accepts an event using crlf line endings", async () => {
 test("BUG: a crlf terminator split across chunks loses the whole event",
      async () => {
     const page = await load();
-    const body = 'event: result\r\ndata: {"result":{"type":"text","value":"crlf"}}\r\n\r';
+    const body = 'event: result\r\ndata: "crlf"\r\n\r';
     const cards = await page.send([body, "\n"]);
 
     assert.deepEqual(cards, ["ftw-output-text"]);
@@ -256,7 +256,7 @@ test("treats invalid json in a data line as a missing payload", async () => {
     const cards = await page.send(["event: result\ndata: {not json}\n\n"]);
 
     assert.deepEqual(cards, ["ftw-output-error"]);
-    assert.equal(page.message(), NO_RESULT);
+    assert.equal(page.message(), "invalid event JSON");
 });
 
 test("treats an event with no data lines as a missing payload", async () => {
@@ -264,14 +264,14 @@ test("treats an event with no data lines as a missing payload", async () => {
 
     await page.send(["event: result\n\n"]);
 
-    assert.equal(page.message(), NO_RESULT);
+    assert.equal(page.message(), "invalid event JSON");
 });
 
 test("ignores a block that carries no event name", async () => {
     const page = await load();
     const cards = await page.send([
-        'data: {"result":{"type":"text","value":"orphan"}}\n\n',
-        sse("result", { result: { type: "text", value: "kept" } }),
+        'data: "orphan"\n\n',
+        sse("result", "kept"),
     ]);
 
     assert.deepEqual(cards, ["ftw-output-text"]);
@@ -282,7 +282,7 @@ test("ignores comment blocks used as heartbeats", async () => {
     const page = await load();
     const cards = await page.send([
         ": keep alive\n\n",
-        sse("result", { result: { type: "text", value: "kept" } }),
+        sse("result", "kept"),
     ]);
 
     assert.deepEqual(cards, ["ftw-output-text"]);
@@ -292,7 +292,7 @@ test("keeps a payload that contains the literal data prefix", async () => {
     const page = await load();
     const text = "data: not an event\ndata: neither is this";
 
-    await page.send([sse("result", { result: { type: "text", value: text } })]);
+    await page.send([sse("result", text)]);
 
     assert.equal(page.message(), text);
 });
@@ -302,7 +302,7 @@ test("keeps a printed chunk that contains the literal data prefix", async () => 
 
     await page.send([
         sse("print", { text: "data: still text\n" }),
-        sse("result", { result: { type: "text", value: "x" } }),
+        sse("result", "x"),
     ]);
 
     assert.equal(find(page.result, ".ftw-output-value")[0].textContent,
@@ -312,8 +312,8 @@ test("keeps a printed chunk that contains the literal data prefix", async () => 
 test("ignores a trailing block that never reaches a blank line", async () => {
     const page = await load();
     const cards = await page.send([
-        sse("result", { result: { type: "text", value: "done" } }),
-        'event: result\ndata: {"result":{"type":"text","value":"cut off"}}',
+        sse("result", "done"),
+        'event: result\ndata: "cut off"',
     ]);
 
     assert.deepEqual(cards, ["ftw-output-text"]);
@@ -343,7 +343,7 @@ test("accumulates printed chunks in a single growing stdout card", async () => {
         sse("print", { text: "one\n" }),
         sse("print", { text: "two\n" }),
         sse("print", { text: "three" }),
-        sse("result", { result: { type: "text", value: "done" } }),
+        sse("result", "done"),
     ]);
 
     assert.deepEqual(cards, ["ftw-output-stdout", "ftw-output-text"]);
@@ -359,7 +359,7 @@ test("keeps the stdout card alongside a failing result", async () => {
     const page = await load();
     const cards = await page.send([
         sse("print", { text: "noise" }),
-        sse("result", { error: "boom" }),
+        sse("error", { error: "boom" }),
     ]);
 
     assert.deepEqual(cards, ["ftw-output-stdout", "ftw-output-error"]);
@@ -368,7 +368,7 @@ test("keeps the stdout card alongside a failing result", async () => {
 test("shows no stdout card when nothing was printed", async () => {
     const page = await load();
     const cards = await page.send([
-        sse("result", { result: { type: "text", value: "x" } }),
+        sse("result", "x"),
     ]);
 
     assert.deepEqual(cards, ["ftw-output-text"]);
@@ -379,7 +379,7 @@ test("ignores a print event whose text is not a string", async () => {
     const cards = await page.send([
         sse("print", { text: 42 }),
         sse("print", {}),
-        sse("result", { result: { type: "text", value: "x" } }),
+        sse("result", "x"),
     ]);
 
     assert.deepEqual(cards, ["ftw-output-text"]);
@@ -441,7 +441,7 @@ test("a result that arrived is drawn even if the stream dies before it closes",
         status: 200,
         body: dyingStream([
             sse("start", {}),
-            sse("result", { result: { type: "text", value: "done" } }),
+            sse("result", "done"),
         ]),
     };
 
@@ -477,230 +477,27 @@ test("reports an answer that is not an envelope when the body is missing",
 
     assert.deepEqual(page.cards(), ["ftw-output-error"]);
     assert.equal(page.message(),
-                 "the answer of the server is not an envelope (HTTP 200)");
+                 "Invalid response (HTTP 200)");
 });
 
-test("rejects an output whose type is unknown", async () => {
-    const { page, cards } = await resultOf({
-        result: { type: "hologram", value: "x" },
-    });
-
-    assert.deepEqual(cards, ["ftw-output-error"]);
-    assert.equal(page.message(), INVALID);
+test("application data cannot select a renderer or navigate", async () => {
+    const value = { type: "form", href: "../other", result: [], error: "data" };
+    const { page, cards } = await resultOf(value);
+    assert.deepEqual(cards, ["ftw-output-text"]);
+    assert.deepEqual(JSON.parse(page.message()), value);
 });
 
-test("rejects an output whose value is not a string", async () => {
-    const { page } = await resultOf({ result: { type: "text", value: 7 } });
-
-    assert.equal(page.message(), INVALID);
+test("table uses declared columns even for an empty result", async () => {
+    const page = await load({ plan: { output: { view: "table", columns: ["n"] } } });
+    assert.deepEqual(await page.send([sse("result", [])]), ["ftw-output-table"]);
+    assert.equal(find(page.result, "th")[0].textContent, "n");
 });
 
-test("rejects an output that is not an object", async () => {
-    const { page } = await resultOf({ result: "plain" });
-
-    assert.equal(page.message(), INVALID);
-});
-
-test("rejects a null output", async () => {
-    const { page } = await resultOf({ result: null });
-
-    assert.equal(page.message(), INVALID);
-});
-
-test("accepts a well formed table", async () => {
-    const { page, cards } = await resultOf({
-        result: { type: "table", headers: ["a", "b"], rows: [["1", "2"]] },
-    });
-
-    assert.deepEqual(cards, ["ftw-output-table"]);
-    assert.equal(find(page.result, "th").length, 2);
-    assert.equal(find(page.result, "tbody")[0].children.length, 1);
-});
-
-test("accepts a table with no rows", async () => {
-    const { cards } = await resultOf({
-        result: { type: "table", headers: ["a"], rows: [] },
-    });
-
-    assert.deepEqual(cards, ["ftw-output-table"]);
-});
-
-test("rejects a table whose headers are not strings", async () => {
-    const { page } = await resultOf({
-        result: { type: "table", headers: ["a", 2], rows: [["1", "2"]] },
-    });
-
-    assert.equal(page.message(), INVALID);
-});
-
-test("rejects a table whose headers are not an array", async () => {
-    const { page } = await resultOf({
-        result: { type: "table", headers: "ab", rows: [] },
-    });
-
-    assert.equal(page.message(), INVALID);
-});
-
-test("rejects a table whose rows are not arrays of strings", async () => {
-    const { page } = await resultOf({
-        result: { type: "table", headers: ["a"], rows: [["1"], [2]] },
-    });
-
-    assert.equal(page.message(), INVALID);
-});
-
-test("rejects a table whose rows are not an array", async () => {
-    const { page } = await resultOf({
-        result: { type: "table", headers: ["a"], rows: { "0": ["1"] } },
-    });
-
-    assert.equal(page.message(), INVALID);
-});
-
-test("rejects a table row holding a nested array", async () => {
-    const { page } = await resultOf({
-        result: { type: "table", headers: ["a"], rows: [[["1"]]] },
-    });
-
-    assert.equal(page.message(), INVALID);
-});
-
-test("accepts a download carrying a reference and a filename", async () => {
-    const { page, cards } = await resultOf({
-        result: { type: "download", value: "ref-1", filename: "out.csv" },
-    });
-
-    assert.deepEqual(cards, ["ftw-output-download"]);
-    assert.equal(find(page.result, ".ftw-download")[0].href, "../returns/ref-1");
-});
-
-test("rejects a download without a filename", async () => {
-    const { page } = await resultOf({
-        result: { type: "download", value: "ref-1" },
-    });
-
-    assert.equal(page.message(), INVALID);
-});
-
-test("rejects a download whose filename is empty", async () => {
-    const { page } = await resultOf({
-        result: { type: "download", value: "ref-1", filename: "" },
-    });
-
-    assert.equal(page.message(), INVALID);
-});
-
-test("rejects a download whose filename is not a string", async () => {
-    const { page } = await resultOf({
-        result: { type: "download", value: "ref-1", filename: 3 },
-    });
-
-    assert.equal(page.message(), INVALID);
-});
-
-test("accepts an image output", async () => {
-    const { page, cards } = await resultOf({
-        result: { type: "image", value: "data:image/png;base64,AA" },
-    });
-
-    assert.deepEqual(cards, ["ftw-output-image"]);
-    assert.equal(find(page.result, ".ftw-output-img")[0].alt, "");
-});
-
-test("navigates to a form output and shows a waiting card", async () => {
-    const { page, cards } = await resultOf({
-        result: { type: "form", href: "../step-two" },
-    });
-
-    assert.deepEqual(cards, ["ftw-output-form"]);
-    assert.deepEqual(page.assigned, ["../step-two"]);
-});
-
-test("rejects a form output without an href", async () => {
-    const { page } = await resultOf({ result: { type: "form" } });
-
-    assert.equal(page.message(), INVALID);
-    assert.deepEqual(page.assigned, []);
-});
-
-test("rejects a form output whose href is empty", async () => {
-    const { page } = await resultOf({ result: { type: "form", href: "" } });
-
-    assert.equal(page.message(), INVALID);
-    assert.deepEqual(page.assigned, []);
-});
-
-test("does not navigate when a form arrives beside another output", async () => {
-    const { page } = await resultOf({
-        result: [
-            { type: "form", href: "../step-two" },
-            { type: "text", value: "x" },
-        ],
-    });
-
-    assert.equal(page.message(), INVALID);
-    assert.deepEqual(page.assigned, []);
-});
-
-test("renders every output of an array result", async () => {
-    const { cards } = await resultOf({
-        result: [
-            { type: "text", value: "a" },
-            { type: "image", value: "b.png" },
-            { type: "table", headers: ["h"], rows: [["r"]] },
-        ],
-    });
-
-    assert.deepEqual(cards,
-                     ["ftw-output-text", "ftw-output-image", "ftw-output-table"]);
-});
-
-test("rejects the whole array when one output is invalid", async () => {
-    const { page, cards } = await resultOf({
-        result: [
-            { type: "text", value: "a" },
-            { type: "text", value: 2 },
-        ],
-    });
-
-    assert.deepEqual(cards, ["ftw-output-error"]);
-    assert.equal(page.message(), INVALID);
-});
-
-test("accepts an empty array result", async () => {
-    const { cards } = await resultOf({ result: [] });
-
-    assert.deepEqual(cards, []);
-});
-
-test("shows the error carried by the envelope", async () => {
-    const { page, cards } = await resultOf({ error: "ValueError: nope" });
-
-    assert.deepEqual(cards, ["ftw-output-error"]);
-    assert.equal(page.message(), "ValueError: nope");
-});
-
-test("rejects an envelope carrying a result and an error at once", async () => {
-    const { page } = await resultOf({
-        result: { type: "text", value: "x" },
-        error: "boom",
-    });
-
-    assert.equal(page.message(), NOT_AN_ENVELOPE);
-});
-
-test("rejects an envelope carrying neither a result nor an error", async () => {
-    const { page } = await resultOf({ status: "ok" });
-
-    assert.equal(page.message(), NOT_AN_ENVELOPE);
-});
-
-test("rejects an envelope that is not an object", async () => {
-    const page = await load();
-
-    await page.send(["event: result\ndata: \"plain\"\n\n"]);
-
-    assert.equal(page.message(), NOT_AN_OBJECT);
+test("multiple downloads use the declared cardinality", async () => {
+    const page = await load({ plan: { output: { view: "download", data: { multiple: true } } } });
+    const data = [{ url: "/returns/a", filename: "a" }, { url: "/returns/b", filename: "b" }];
+    assert.deepEqual(await page.send([sse("result", data)]),
+        ["ftw-output-download", "ftw-output-download"]);
 });
 
 test("passes visibility to the compiler and mounts its fields", async () => {
@@ -813,7 +610,7 @@ test("falls back to the field name when the plan carries no label", async () => 
 test("disables the submit button while the request is running", async () => {
     const page = await load();
 
-    await page.send([sse("result", { result: { type: "text", value: "x" } })]);
+    await page.send([sse("result", "x")]);
 
     assert.deepEqual(page.seen, [{ disabled: true }]);
     assert.equal(page.submit.disabled, false);
@@ -837,7 +634,7 @@ test("uploads the pending files before invoking the server", async () => {
 
     xhr.scenarios.push({ outcome: "load", status: 200, response: { uploaded: true } });
 
-    await page.send([sse("result", { result: { type: "text", value: "x" } })]);
+    await page.send([sse("result", "x")]);
 
     assert.deepEqual(completed, ["a.txt"]);
     assert.equal(xhr.requests.length, 1);
@@ -876,7 +673,7 @@ function announced(page, kind) {
 test("a page nobody embeds announces nothing", async () => {
     const page = await load();
 
-    await page.send([sse("result", { result: { type: "text", value: "3" } })]);
+    await page.send([sse("result", "3")]);
 
     assert.deepEqual(page.posted, []);
 });
@@ -899,71 +696,24 @@ test("the slug of every message is the last segment of the path", async () => {
         pathname: "/tools/create_task/",
     });
 
-    await page.send([sse("result", { result: { type: "text", value: "x" } })]);
+    await page.send([sse("result", "x")]);
 
     assert.deepEqual([...new Set(page.posted.map((entry) => entry.data.slug))],
                      ["create_task"]);
 });
 
 
-test("announces the very outputs it just drew", async () => {
+test("announces each raw result once, including null", async () => {
     const page = await load({ embedded: true });
-    const outputs = [
-        { type: "text", value: "3" },
-        { type: "table", headers: ["a"], rows: [["1"]] },
-    ];
-
-    const cards = await page.send([sse("result", { result: outputs })]);
-
-    assert.deepEqual(cards, ["ftw-output-text", "ftw-output-table"]);
-    assert.deepEqual(announced(page, "result"),
-                     [{ v: 1, kind: "result", slug: "add", outputs }]);
+    const values = [null, false, [], [1, 2], { error: "business data" }];
+    for (const value of values) await page.send([sse("result", value)]);
+    assert.deepEqual(announced(page, "result").map((event) => event.result), values);
 });
-
-
-test("announces a lone output as a list of one", async () => {
-    const page = await load({ embedded: true });
-
-    await page.send([sse("result", { result: { type: "text", value: "3" } })]);
-
-    assert.deepEqual(announced(page, "result"), [{
-        v: 1,
-        kind: "result",
-        slug: "add",
-        outputs: [{ type: "text", value: "3" }],
-    }]);
-});
-
-
-test("announces an empty result as an empty list", async () => {
-    const page = await load({ embedded: true });
-
-    await page.send([sse("result", { result: [] })]);
-
-    assert.deepEqual(announced(page, "result"),
-                     [{ v: 1, kind: "result", slug: "add", outputs: [] }]);
-});
-
-
-test("announces one result per run", async () => {
-    const page = await load({ embedded: true });
-
-    await page.send([sse("result", { result: { type: "text", value: "3" } })]);
-    await page.send([sse("result", { result: { type: "text", value: "7" } })]);
-
-    assert.deepEqual(kinds(page),
-                     ["ready", "busy", "result", "busy", "busy", "result", "busy"]);
-    assert.deepEqual(announced(page, "result").map((data) => data.outputs), [
-        [{ type: "text", value: "3" }],
-        [{ type: "text", value: "7" }],
-    ]);
-});
-
 
 test("announces the error the envelope carries", async () => {
     const page = await load({ embedded: true });
 
-    await page.send([sse("result", { error: "ZeroDivisionError: division by zero" })]);
+    await page.send([sse("error", { error: "ZeroDivisionError: division by zero" })]);
 
     assert.deepEqual(announced(page, "error"), [{
         v: 1,
@@ -998,28 +748,10 @@ test("a field the browser rejects is not announced as an error", async () => {
 });
 
 
-test("announces the navigation of an open form instead of a result", async () => {
-    const page = await load({ embedded: true });
-
-    await page.send([
-        sse("result", { result: { type: "form", href: "../edit_task/?prefill=1" } }),
-    ]);
-
-    assert.deepEqual(page.assigned, ["../edit_task/?prefill=1"]);
-    assert.deepEqual(kinds(page), ["ready", "busy", "navigate", "busy"]);
-    assert.deepEqual(announced(page, "navigate"), [{
-        v: 1,
-        kind: "navigate",
-        slug: "add",
-        href: "../edit_task/?prefill=1",
-    }]);
-});
-
-
 test("brackets a run between busy true and busy false", async () => {
     const page = await load({ embedded: true });
 
-    await page.send([sse("result", { result: { type: "text", value: "3" } })]);
+    await page.send([sse("result", "3")]);
 
     assert.deepEqual(kinds(page), ["ready", "busy", "result", "busy"]);
     assert.deepEqual(announced(page, "busy"), [
@@ -1043,28 +775,6 @@ test("closes the busy bracket when an upload fails", async () => {
     assert.equal(page.calls.length, 0);
     assert.deepEqual(announced(page, "busy").map((data) => data.busy),
                      [true, false]);
-});
-
-
-test("announces no result when the envelope is malformed", async () => {
-    const page = await load({ embedded: true });
-
-    await page.send([sse("result", {})]);
-    await page.send([
-        sse("result", { result: { type: "text", value: "x" }, error: "boom" }),
-    ]);
-
-    assert.deepEqual(kinds(page), ["ready", "busy", "busy", "busy", "busy"]);
-});
-
-
-test("announces no result when an output cannot be drawn", async () => {
-    const page = await load({ embedded: true });
-
-    await page.send([sse("result", { result: { type: "unknown", value: "x" } })]);
-
-    assert.equal(page.message(), INVALID);
-    assert.deepEqual(kinds(page), ["ready", "busy", "busy"]);
 });
 
 
@@ -1096,7 +806,7 @@ test("announces no result when the stream carries no answer", async () => {
 test("autorun submits the form as soon as the page is ready", async () => {
     const page = await load({
         autorun: true,
-        chunks: [sse("result", { result: { type: "text", value: "done" } })],
+        chunks: [sse("result", "done")],
     });
 
     assert.equal(page.calls.length, 1);
@@ -1107,7 +817,7 @@ test("autorun submits the form as soon as the page is ready", async () => {
 
 test("a page nobody asked to autorun waits for a click", async () => {
     const page = await load({
-        chunks: [sse("result", { result: { type: "text", value: "done" } })],
+        chunks: [sse("result", "done")],
     });
 
     assert.equal(page.calls.length, 0);
@@ -1118,7 +828,7 @@ test("autorun sends the body the form read, as a click would", async () => {
     const page = await load({
         autorun: true,
         form: { body: { a: 41 } },
-        chunks: [sse("result", { result: { type: "text", value: "done" } })],
+        chunks: [sse("result", "done")],
     });
 
     assert.equal(page.calls[0].options.body, JSON.stringify({ a: 41 }));
@@ -1165,7 +875,7 @@ test("a form left alone by autorun still runs when it is clicked", async () => {
 
     form.ready = true;
 
-    await page.send([sse("result", { result: { type: "text", value: "late" } })]);
+    await page.send([sse("result", "late")]);
 
     assert.equal(page.calls.length, 1);
     assert.equal(page.message(), "late");
@@ -1175,7 +885,7 @@ test("autorun presses the button once and not once per field", async () => {
     const page = await load({
         autorun: true,
         plan: { fields: [{ name: "a" }, { name: "b" }, { name: "c" }] },
-        chunks: [sse("result", { result: { type: "text", value: "done" } })],
+        chunks: [sse("result", "done")],
     });
 
     assert.equal(page.calls.length, 1);
@@ -1186,7 +896,7 @@ test("autorun announces its result to a host like any other run", async () => {
     const page = await load({
         autorun: true,
         embedded: true,
-        chunks: [sse("result", { result: { type: "text", value: "done" } })],
+        chunks: [sse("result", "done")],
     });
 
     assert.deepEqual(kinds(page), ["ready", "busy", "result", "busy"]);
@@ -1199,7 +909,7 @@ test("autorun uploads what the form carries before invoking", async () => {
         form: { uploads: [upload(completed, "a.txt", 10)] },
         scenarios: [{ outcome: "load", status: 200,
                       response: { uploaded: true } }],
-        chunks: [sse("result", { result: { type: "text", value: "done" } })],
+        chunks: [sse("result", "done")],
     });
 
     assert.deepEqual(completed, ["a.txt"]);

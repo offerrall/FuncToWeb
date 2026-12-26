@@ -1,8 +1,8 @@
-"""An opening stays inside its space, so it keeps the same theme."""
+"""Use a GET to load initial values for the client."""
 
 from typing import Annotated
 
-from func_to_web import Choices, Min, OpenForm, run
+from func_to_web import Choices, Min, Read, run
 
 LOANS: dict[str, int] = {"L-100": 7, "L-200": 14, "L-300": 3}
 
@@ -21,15 +21,10 @@ def extend_loan(reference: str, days: Annotated[int, Min(1)]) -> str:
 
 def open_loan(
     reference: Reference = "L-100",
-) -> Annotated[dict, OpenForm(extend_loan, hidden=("reference",))]:
-    """Open the extension form of a loan, on the theme of the space.
-
-    The opening is an ordinary GET on the target page of this same application,
-    so the target is served with the theme the space was built with and the
-    navigation does not change the palette.
-    """
+) -> dict:
+    """Load values for the editor."""
     return {"reference": reference, "days": LOANS[reference]}
 
 
 if __name__ == "__main__":
-    run([open_loan, extend_loan], title="Library", theme="dark")
+    run([Read(open_loan), extend_loan], title="Library", theme="dark")

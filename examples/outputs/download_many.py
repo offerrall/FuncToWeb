@@ -15,8 +15,8 @@ def part_name(value: object, index: int) -> str:
 Parts = Annotated[list[Path], Download(part_name)]
 
 
-def split_lines(text: str) -> tuple[str, Parts]:
-    """Return how many parts were written and one file per line."""
+def split_lines(text: str) -> Parts:
+    """Return one file per line."""
     folder = Path(mkdtemp())
     paths = []
 
@@ -28,7 +28,7 @@ def split_lines(text: str) -> tuple[str, Parts]:
 
         paths.append(path)
 
-    return f"{len(paths)} parts", paths
+    return paths
 
 
 if __name__ == "__main__":

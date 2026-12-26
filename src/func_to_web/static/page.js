@@ -1,13 +1,13 @@
 import { emit, observeHeight } from "./emit.js";
 import { compileForm } from "./form.js";
 import {
-    renderDownload, renderError, renderForm, renderImage, renderRunning,
+    renderDownload, renderError, renderImage, renderRunning,
     renderStdout, renderTable, renderText,
 } from "./output.js";
 import { callStream } from "./sdk.js";
 import { runUploads } from "./upload.js";
 
-const plan = JSON.parse(
+const { output, ...plan } = JSON.parse(
     document.getElementById("functoweb-plan").textContent);
 const hidden = JSON.parse(
     document.getElementById("functoweb-hidden").textContent);
@@ -24,43 +24,6 @@ for (const field of form.fields) {
 }
 
 const result = document.getElementById("result");
-
-function isStrings(value) {
-    return Array.isArray(value) && value.every((item) => typeof item === "string");
-}
-
-function isTable(output) {
-    return isStrings(output.headers)
-        && Array.isArray(output.rows)
-        && output.rows.every(isStrings);
-}
-
-function renderOutput(output) {
-    if (output === null || typeof output !== "object") return null;
-
-    if (output.type === "table") {
-        return isTable(output) ? renderTable(output) : null;
-    }
-
-    if (typeof output.value !== "string") return null;
-
-    if (output.type === "text") return renderText(output);
-    if (output.type === "image") return renderImage(output);
-
-    if (output.type === "download") {
-        return typeof output.filename === "string" && output.filename !== ""
-            ? renderDownload(output)
-            : null;
-    }
-
-    return null;
-}
-
-function isForm(output) {
-    return output !== null && typeof output === "object"
-        && output.type === "form"
-        && typeof output.href === "string" && output.href !== "";
-}
 
 function show(...elements) {
     result.replaceChildren(...elements);
@@ -89,23 +52,24 @@ function showFailure(error, kept) {
     if (isRunError(error.envelope)) emit("error", { message: error.message });
 }
 
-function showResult(outputs, kept) {
-    if (outputs.length === 1 && isForm(outputs[0])) {
-        show(...kept, renderForm(outputs[0]));
-        emit("navigate", { href: outputs[0].href });
-        window.location.assign(outputs[0].href);
-        return;
+function display(value) {
+    return typeof value === "string" ? value : JSON.stringify(value, null, 2);
+}
+
+function showResult(value, kept) {
+    if (output.view === "table") {
+        const headers = output.columns;
+        const rows = value.map((row) => headers.map((key) => display(row[key])));
+        show(...kept, renderTable({ headers, rows }));
+    } else if (output.view === "image") {
+        show(...kept, renderImage(value));
+    } else if (output.view === "download") {
+        const files = output.data.multiple ? value : [value];
+        show(...kept, ...files.map(renderDownload));
+    } else {
+        show(...kept, renderText({ value: display(value) }));
     }
-
-    const elements = outputs.map(renderOutput);
-
-    if (elements.includes(null)) {
-        show(...kept, renderError("Invalid server response"));
-        return;
-    }
-
-    show(...kept, ...elements);
-    emit("result", { outputs });
+    emit("result", { result: value });
 }
 
 async function run(body) {
@@ -113,11 +77,11 @@ async function run(body) {
     const stdout = renderStdout();
 
     let printed = false;
-    let outputs = null;
+    let value = null;
     let failure = null;
 
     try {
-        outputs = await callStream(".", body, {
+        value = await callStream(".", body, {
             onStart() {
                 show(running);
             },
@@ -136,7 +100,7 @@ async function run(body) {
 
     const kept = printed ? [stdout.element] : [];
 
-    if (failure === null) showResult(outputs, kept);
+    if (failure === null) showResult(value, kept);
     else showFailure(failure, kept);
 
     if (printed) stdout.follow();

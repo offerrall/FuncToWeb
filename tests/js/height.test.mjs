@@ -20,6 +20,7 @@ test("height observations coalesce, round up, deduplicate and shrink", () => {
     };
     try {
         observeHeight();
+        assert.equal(postedMessages()[0].data.height, 301);
         changed();
         changed();
         assert.equal(scheduled.length, 1);

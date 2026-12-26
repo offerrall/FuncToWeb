@@ -1,8 +1,7 @@
-"""OpenForm hands the browser to another form, already filled in."""
+"""Use a GET to load initial values for the client."""
 
-from typing import Annotated
 
-from func_to_web import OpenForm, run
+from func_to_web import Read, run
 
 CUSTOMERS: dict[int, dict[str, str]] = {
     1: {"name": "Ana Ruiz", "city": "Valencia"},
@@ -23,8 +22,8 @@ def edit_customer(customer_id: int, name: str, city: str) -> str:
 
 def load_customer(
     customer_id: int = 1,
-) -> Annotated[dict, OpenForm(edit_customer)]:
-    """Open the editor of a customer with its current details."""
+) -> dict:
+    """Load values for the editor."""
     customer = CUSTOMERS.get(customer_id)
 
     if customer is None:
@@ -34,4 +33,4 @@ def load_customer(
 
 
 if __name__ == "__main__":
-    run([load_customer, edit_customer], title="Customers")
+    run([Read(load_customer), edit_customer], title="Customers")

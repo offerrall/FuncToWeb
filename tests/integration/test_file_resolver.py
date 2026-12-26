@@ -564,9 +564,7 @@ def test_resolver_failure_stops_the_call(client_factory, resolver_calls):
     response = client.post("/keep/invoke", json={"document": "ghost.txt"})
 
     assert response.status_code == 422
-    assert response.json() == {
-        "error": "FileNotFoundError: File not found: ghost.txt"
-    }
+    assert response.json() == {"status": 422, "phase": "input", "error": 'FileNotFoundError: File not found: ghost.txt'}
     assert called == []
 
 
@@ -594,4 +592,4 @@ def test_function_receives_a_readable_path(client_factory, stored_file):
     response = client.post("/keep/invoke", json={"document": "a.txt"})
 
     assert response.status_code == 200
-    assert response.json()["result"]["value"] == "hello"
+    assert response.json() == "hello"

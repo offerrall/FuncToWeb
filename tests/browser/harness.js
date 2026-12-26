@@ -109,7 +109,7 @@ export function labelOf(field) {
     const label = field.querySelector(
         ":scope > .pth-field-header > .pth-label");
 
-    return label === null ? null : label.textContent;
+    return label === null ? null : label.textContent.toLowerCase();
 }
 
 export function fieldOf(root, name) {
@@ -275,7 +275,8 @@ export async function compiledForm(path) {
     const plan = JSON.parse(
         parsed.getElementById("functoweb-plan").textContent);
 
-    const form = compileForm(plan);
+    const { output, ...input } = plan;
+    const form = compileForm(input);
     const host = document.createElement("div");
 
     host.className = "pth-root";

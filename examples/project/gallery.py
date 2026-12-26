@@ -1,35 +1,18 @@
-"""Gallery — the outputs a CRUD never reaches, drawn inside the modal.
-
-Adding a photo answers with a line of text, like every form so far. Resizing
-one answers with the image *and* the file to keep, counting them answers with a
-table, and thumbnailing several prints a line per file while it works: four
-kinds of output, none of which a create-edit-delete ever produces, all of them
-drawn by the page the host embeds.
-
-That is why this host opens two kinds of modal. A confirmation closes on its
-result, because the list behind it is the answer. Anything the user opened the
-modal to read — the image, the table, the lines as they arrive — opens without
-closeOnResult, since closing on the result would throw away the very thing it
-was opened for. That is what the default being off is for.
-
-Needs pillow and pandas, which the library neither requires nor imports.
-
-Run:  python gallery.py
-Open: http://127.0.0.1:8000/ (or /tools/doc, /api/photos)
-"""
+"""Use Pillow for previews and typed rows for statistics."""
 
 from itertools import count
 from pathlib import Path
 from tempfile import mkdtemp
 from typing import Annotated
 
-import pandas as pd
+from dataclasses import dataclass
+from io import BytesIO
 import uvicorn
 from fastapi import FastAPI
 from fastapi.responses import FileResponse, HTMLResponse
 from PIL import Image
 
-from func_to_web import Download, FileHint, Label, Max, Min, Slider, app_of
+from func_to_web import Image as Preview, Table, FileHint, Label, Max, Min, Slider, app_of
 
 Photo = Annotated[str, FileHint(extensions=(".png", ".jpg", ".jpeg", ".webp"))]
 
@@ -49,23 +32,24 @@ def resize_photo(
     photo: Annotated[Photo, Label("Photo")],
     width: Annotated[int, Min(16), Max(2000), Label("Width")] = 320,
     height: Annotated[int, Min(16), Max(2000), Label("Height")] = 320,
-) -> tuple[Image.Image, Annotated[Path, Download()]]:
-    """Resize a photo, returning the picture and the file to keep.
-
-    Two outputs from one return, and the host opens this one without
-    closeOnResult: an image and a download link live inside the modal, and
-    closing on the result would take them away before they can be used.
-    """
+) -> Annotated[bytes, Preview()]:
+    """Return a resized PNG with a preview and a download button."""
     with Image.open(photo) as picture:
         resized = picture.convert("RGB").resize((width, height))
 
-    path = Path(mkdtemp()) / f"resized-{width}x{height}.png"
-    resized.save(path)
+    buffer = BytesIO()
+    resized.save(buffer, "PNG")
+    return buffer.getvalue()
 
-    return resized, path
+
+@dataclass
+class Summary:
+    extension: str
+    photos: int
+    megapixels: float
 
 
-def stats() -> pd.DataFrame:
+def stats() -> Annotated[list[Summary], Table()]:
     """Summarize the gallery by file extension."""
     counted: dict[str, list[int]] = {}
 
@@ -77,17 +61,8 @@ def stats() -> pd.DataFrame:
         entry[0] += 1
         entry[1] += width * height
 
-    return pd.DataFrame(
-        [
-            {
-                "extension": extension,
-                "photos": photos,
-                "megapixels": round(pixels / 1_000_000, 2),
-            }
-            for extension, (photos, pixels) in sorted(counted.items())
-        ],
-        columns=["extension", "photos", "megapixels"],
-    )
+    return [Summary(ext, photos, round(pixels / 1_000_000, 2))
+            for ext, (photos, pixels) in sorted(counted.items())]
 
 
 def bulk_thumbnails(

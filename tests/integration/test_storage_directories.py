@@ -214,10 +214,10 @@ def test_the_variable_alone_moves_the_returns(returning, returns_dir, tmp_path,
     monkeypatch.setenv(RETURNS_VARIABLE, str(custom))
 
     client = returning()
-    result = client.post("/bundle/invoke", json={}).json()["result"]
+    result = client.post("/bundle/invoke", json={}).json()
 
     assert names_in(returns_dir) == []
-    assert names_in(custom) == [result["value"]]
+    assert names_in(custom) == [result["reference"]]
 
 
 def test_a_later_router_asking_for_another_uploads_dir_is_told_it_was_ignored(
@@ -250,10 +250,10 @@ def test_a_later_router_asking_for_another_returns_dir_is_told_it_was_ignored(
 
     assert RETURNS.directory == first
 
-    result = client.post("/bundle/invoke", json={}).json()["result"]
+    result = client.post("/bundle/invoke", json={}).json()
 
     assert names_in(second) == []
-    assert names_in(first) == [result["value"]]
+    assert names_in(first) == [result["reference"]]
 
 
 def test_two_routers_with_the_same_directory_settle_it_silently(uploading,
@@ -323,7 +323,7 @@ def test_a_custom_uploads_dir_serves_every_consumer(uploading, uploads_dir,
                                                           "a.txt"})})
 
     assert invoked.status_code == 200
-    assert invoked.json()["result"]["value"] == "hello"
+    assert invoked.json() == "hello"
     assert prefilled.status_code == 200
     assert (custom / "a.txt").is_file()
     assert upload_module.reference_of(str(custom / "a.txt")) == "a.txt"
@@ -360,10 +360,10 @@ def test_a_custom_returns_dir_serves_every_consumer(returning, returns_dir,
                                                     tmp_path):
     custom = tmp_path / "custom-returns"
     client = returning(returns_dir=custom, returns_ttl=60)
-    result = client.post("/bundle/invoke", json={}).json()["result"]
-    fetched = client.get(f"/returns/{result['value']}")
+    result = client.post("/bundle/invoke", json={}).json()
+    fetched = client.get(f"/returns/{result['reference']}")
 
-    assert names_in(custom) == [result["value"]]
+    assert names_in(custom) == [result["reference"]]
     assert fetched.status_code == 200
     assert fetched.content == b"xxxx"
     assert fetched.headers["content-disposition"].endswith('"r.bin"')
@@ -375,5 +375,5 @@ def test_a_custom_returns_dir_serves_every_consumer(returning, returns_dir,
     RETURNS.sweep()
 
     assert not expired.exists()
-    assert names_in(custom) == [result["value"]]
+    assert names_in(custom) == [result["reference"]]
     assert names_in(returns_dir) == []

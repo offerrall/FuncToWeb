@@ -38,19 +38,19 @@ const write = (text) => { log.textContent += `${text}\\n`; };
 
 document.getElementById("add").addEventListener("click", async () => {
     try {
-        const outputs = await call("__PREFIX__/add", {a: 2, b: 3});
-        write(outputs[0].value);
+        const result = await call("__PREFIX__/add", {a: 2, b: 3});
+        write(result);
     } catch (error) {
         write(`${error.status}: ${error.message}`);
     }
 });
 
 document.getElementById("convert").addEventListener("click", async () => {
-    const outputs = await callStream("__PREFIX__/convert", {files: 4}, {
+    const result = await callStream("__PREFIX__/convert", {files: 4}, {
         onPrint: (text) => write(text.trimEnd()),
     });
 
-    write(outputs[0].value);
+    write(result);
 });
 
 document.getElementById("open").addEventListener("click", () => {

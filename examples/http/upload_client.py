@@ -57,9 +57,9 @@ def main() -> None:
     for payload in ({"document": reference, "unit": "lines"},
                     {"document": reference, "unit": "words"},
                     {"document": "nope-0000.txt"}):
-        status, envelope = invoke("measure", payload)
+        status, value = invoke("measure", payload)
 
-        print(status, json.dumps(envelope, ensure_ascii=False))
+        print(status, json.dumps(value, ensure_ascii=False))
 
 
 if __name__ == "__main__":

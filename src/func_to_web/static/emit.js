@@ -53,6 +53,8 @@ export function observeHeight() {
         }
     }
 
+    // Report the initial size even when a hidden frame has no animation tick.
+    measure();
     const observer = new ResizeObserver(() => {
         if (scheduled === null) scheduled = requestAnimationFrame(measure);
     });

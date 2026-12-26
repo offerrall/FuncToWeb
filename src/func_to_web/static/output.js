@@ -318,17 +318,12 @@ function linkCard(variant, href, drawing, text) {
 
 export function renderDownload(output) {
     const { element, link } = linkCard(
-        "download", `../returns/${encodeURIComponent(output.value)}`,
+        "download", output.url,
         downloadIcon(), output.filename);
 
     link.download = output.filename;
 
     return element;
-}
-
-export function renderForm(output) {
-    return linkCard(
-        "form", output.href, clockIcon(), "Opening the form…").element;
 }
 
 export function renderImage(output) {
@@ -337,14 +332,14 @@ export function renderImage(output) {
 
     const image = document.createElement("img");
     image.className = "ftw-output-img";
-    image.src = output.value;
+    image.src = output.url;
     image.alt = "";
 
     element.append(
         image,
         actions(
-            copyImageButton(output.value),
-            downloadButton(output.value, "image.png"),
+            copyImageButton(output.url),
+            downloadButton(output.url, "image.png"),
         ),
     );
 

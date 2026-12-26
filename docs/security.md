@@ -7,13 +7,12 @@ you mount it in.
 
 - **Input is validated before the function runs**, recursively, against the
   signature.
-- **Another site cannot call a function through a visitor's browser**: `/invoke`
-  and `/invoke-stream` only read `application/json`, which a browser does not
-  send to another site without its permission. An application that grants it to
-  any site, with CORS, gives this up.
-- **Files stay in their directories.** A file travels as a bare name, never as a
-  path: `..`, separators, absolute paths and symbolic links pointing outside are
-  refused, and a server path never reaches the browser.
+- **JSON requests.** The invocation endpoints require `application/json`.
+  Configure authentication, origin checks, embedding and permissions in the
+  host. Protect GET operations and file URLs too. A `Read` can be triggered
+  by ordinary navigation, so use it only for side-effect-free operations.
+- **File references.** Uploaded files use storage references. Application
+  code receives real paths. Avoid returning those paths in text or errors.
 - **A stored file cannot be replaced**: uploading an existing reference again is
   a `409`.
 - **A stored file is on the disk when it is acknowledged**: an upload, its first
@@ -38,8 +37,7 @@ you mount it in.
 
 ## Limits
 
-- Tables are shown whole, without sorting, search or pages; images travel whole
-  inside the response.
+- The page renders all table rows at once. Images use temporary file URLs.
 - A stream cannot be cancelled: the function runs to the end.
 - Storage settings are one per process: two spaces with different upload
   directories need two processes.

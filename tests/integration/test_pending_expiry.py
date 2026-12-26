@@ -120,7 +120,7 @@ def test_the_client_only_ever_names_the_bare_reference(client, uploads_dir):
     answer = invoke(client, "a.txt")
 
     assert answer.status_code == 200
-    assert answer.json()["result"]["value"] == "hello"
+    assert answer.json() == "hello"
     assert names_in(uploads_dir) == ["a.txt"]
 
 
@@ -185,7 +185,7 @@ def test_the_oldest_pending_file_wins(client_factory, file_function,
     answer = invoke(client, "a.txt")
 
     assert answer.status_code == 200
-    assert answer.json()["result"]["value"] == "first"
+    assert answer.json() == "first"
     assert (uploads_dir / "a.txt").read_bytes() == b"first"
 
 
@@ -202,7 +202,7 @@ def test_an_expired_pending_file_does_not_hide_a_live_one(client_factory,
     answer = invoke(client, "a.txt")
 
     assert answer.status_code == 200
-    assert answer.json()["result"]["value"] == "second"
+    assert answer.json() == "second"
     assert not expired.exists()
     assert names_in(uploads_dir) == ["a.txt"]
 
@@ -218,7 +218,7 @@ def test_every_expired_pending_file_is_discarded_on_the_way(client_factory,
 
     answer = invoke(client, "a.txt")
 
-    assert answer.json()["result"]["value"] == "third"
+    assert answer.json() == "third"
     assert not older.exists()
     assert not expired.exists()
     assert names_in(uploads_dir) == ["a.txt"]
@@ -234,9 +234,7 @@ def test_an_expired_pending_file_is_not_found_by_invoke(client_factory,
     answer = invoke(client, "a.txt")
 
     assert answer.status_code == 422
-    assert answer.json() == {
-        "error": "FileNotFoundError: File not found: a.txt"
-    }
+    assert answer.json() == {"status": 422, "phase": "input", "error": 'FileNotFoundError: File not found: a.txt'}
     assert names_in(uploads_dir) == []
 
 
@@ -250,7 +248,7 @@ def test_an_expired_pending_file_is_not_found_by_prefill(client_factory,
     answer = prefill(client, "a.txt")
 
     assert answer.status_code == 400
-    assert answer.json() == {"detail": "File not found: a.txt"}
+    assert answer.json() == {"status": 400, "phase": "input", "error": 'File not found: a.txt'}
     assert names_in(uploads_dir) == []
 
 
@@ -269,7 +267,7 @@ def test_a_pending_file_just_under_the_ttl_still_resolves(client_factory,
     pending_file("a.txt", age=59, data=b"hello")
     client = client_factory(file_function, pending_ttl=60)
 
-    assert invoke(client, "a.txt").json()["result"]["value"] == "hello"
+    assert invoke(client, "a.txt").json() == "hello"
 
 
 def test_a_promoted_reference_is_refused_a_second_upload(client):
@@ -280,9 +278,7 @@ def test_a_promoted_reference_is_refused_a_second_upload(client):
     response = send(client, "a.txt", b"two")
 
     assert response.status_code == CONFLICT
-    assert response.json() == {
-        "detail": "a file with this reference already exists"
-    }
+    assert response.json() == {"status": CONFLICT, "phase": "input", "error": 'a file with this reference already exists'}
 
 
 @pytest.mark.parametrize("age", [0, 30, 60 * 60 * 24 * 365])
@@ -300,9 +296,7 @@ def test_a_reference_carrying_the_reserved_prefix_is_refused(client,
     response = send(client, reference)
 
     assert response.status_code == 400
-    assert response.json() == {
-        "detail": "X-File-Reference cannot start with the reserved prefix '~p'"
-    }
+    assert response.json() == {"status": 400, "phase": "input", "error": "X-File-Reference cannot start with the reserved prefix '~p'"}
     assert names_in(uploads_dir) == []
 
 
@@ -330,7 +324,7 @@ def test_a_reference_with_brackets_lives_the_whole_cycle(client, uploads_dir):
     answer = invoke(client, BRACKETS)
 
     assert answer.status_code == 200
-    assert answer.json()["result"]["value"] == "hello"
+    assert answer.json() == "hello"
     assert names_in(uploads_dir) == [BRACKETS]
 
 
@@ -609,7 +603,7 @@ def test_without_a_ttl_the_upload_is_published_bare(client_factory,
     assert send(client, "a.txt", b"hello").status_code == 200
     assert names_in(uploads_dir) == ["a.txt"]
     assert (uploads_dir / "a.txt").read_bytes() == b"hello"
-    assert invoke(client, "a.txt").json()["result"]["value"] == "hello"
+    assert invoke(client, "a.txt").json() == "hello"
     assert sweeper_threads == []
 
 
@@ -631,7 +625,7 @@ def test_without_a_ttl_a_pending_file_is_still_promoted(client_factory,
     pending_file("a.txt", age=60 * 60 * 24 * 365, data=b"hello")
     client = client_factory(file_function, pending_ttl=None)
 
-    assert invoke(client, "a.txt").json()["result"]["value"] == "hello"
+    assert invoke(client, "a.txt").json() == "hello"
     assert names_in(uploads_dir) == ["a.txt"]
 
 
@@ -703,7 +697,7 @@ def test_a_promotion_race_falls_back_to_the_bare_name(client_factory,
     answer = invoke(client, "a.txt")
 
     assert answer.status_code == 200
-    assert answer.json()["result"]["value"] == "hello"
+    assert answer.json() == "hello"
     assert vanishing.attempts == 1
     assert names_in(uploads_dir) == ["a.txt"]
 
@@ -725,9 +719,7 @@ def test_one_byte_over_the_new_limit_is_refused(client, uploads_dir):
     response = send(client, "a" * (REFERENCE_LIMIT + 1))
 
     assert response.status_code == 400
-    assert response.json() == {
-        "detail": f"X-File-Reference is longer than {REFERENCE_LIMIT} bytes"
-    }
+    assert response.json() == {"status": 400, "phase": "input", "error": f'X-File-Reference is longer than {REFERENCE_LIMIT} bytes'}
     assert names_in(uploads_dir) == []
 
 
@@ -763,7 +755,7 @@ def test_a_reference_longer_than_the_new_limit_still_resolves(client_factory,
 
     assert len(legacy.encode("utf-8")) > REFERENCE_LIMIT
     assert answer.status_code == 200
-    assert answer.json()["result"]["value"] == "legacy"
+    assert answer.json() == "legacy"
 
 
 def test_that_reference_can_no_longer_be_uploaded_again(client_factory,
@@ -790,7 +782,7 @@ def test_files_stored_before_this_version_still_resolve(client_factory,
     answer = invoke(client, "a.txt")
 
     assert answer.status_code == 200
-    assert answer.json()["result"]["value"] == "legacy"
+    assert answer.json() == "legacy"
     assert names_in(uploads_dir) == ["a.txt"]
 
 

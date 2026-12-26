@@ -1,10 +1,9 @@
 import json
 from typing import Annotated
-from urllib.parse import parse_qs, urlparse
 
 import pytest
 
-from func_to_web import Download, OpenForm
+from func_to_web import Download
 
 BIG = 200_000
 
@@ -29,7 +28,7 @@ def confirm(name: str = "x") -> str:
     return name
 
 
-def prepare(a: int = 1) -> Annotated[dict, OpenForm(confirm)]:
+def prepare(a: int = 1) -> dict:
     return {"name": "Ana"}
 
 
@@ -68,29 +67,25 @@ def test_valid_json_object_is_accepted(adder):
     response = adder.post("/add/invoke", json={"a": 1, "b": 3})
 
     assert response.status_code == 200
-    assert response.json() == {"result": {"type": "text", "value": "4"}}
+    assert response.json() == 4
 
 
 def test_absent_optional_field_takes_its_default(adder):
-    assert adder.post("/add/invoke", json={"a": 1}).json() == {
-        "result": {"type": "text", "value": "3"}
-    }
+    assert adder.post("/add/invoke", json={"a": 1}).json() == 3
 
 
 def test_missing_required_field_breaks_the_contract(adder):
     response = adder.post("/add/invoke", json={})
 
     assert response.status_code == 422
-    assert response.json() == {"error": "SchemaTypeError: missing argument(s): a"}
+    assert response.json() == {"error": "SchemaTypeError: missing argument(s): a", "phase": "input", "status": 422}
 
 
 def test_unknown_extra_field_breaks_the_contract(adder):
     response = adder.post("/add/invoke", json={"a": 1, "ghost": 9})
 
     assert response.status_code == 422
-    assert response.json() == {
-        "error": "SchemaTypeError: unexpected argument(s): ghost"
-    }
+    assert response.json() == {"error": "SchemaTypeError: unexpected argument(s): ghost", "phase": "input", "status": 422}
 
 
 @pytest.mark.parametrize(("label", "raw"), NOT_AN_OBJECT)
@@ -98,24 +93,24 @@ def test_body_that_is_not_a_json_object_gets_a_transport_error(adder, label, raw
     response = json_post(adder, "/add/invoke", raw)
 
     assert response.status_code == 422
-    assert set(response.json()) == {"detail"}
-    assert response.json()["detail"] in {
+    assert set(response.json()) == {"error", "phase", "status"}
+    assert response.json()["error"] in {
         "body must be valid JSON",
         "body must be a JSON object",
     }
 
 
-def test_transport_error_and_contract_error_are_different_shapes(adder):
+def test_transport_error_and_contract_error_share_the_input_phase(adder):
     transport_error = json_post(adder, "/add/invoke", b"[1, 2]")
     contract_error = adder.post("/add/invoke", json={})
 
     assert transport_error.status_code == contract_error.status_code == 422
-    assert "error" not in transport_error.json()
+    assert transport_error.json()["phase"] == contract_error.json()["phase"] == "input"
     assert "detail" not in contract_error.json()
 
 
 def test_empty_body_reports_a_missing_body(adder):
-    detail = json_post(adder, "/add/invoke", b"").json()["detail"]
+    detail = json_post(adder, "/add/invoke", b"").json()["error"]
 
     assert detail == "body must be valid JSON"
 
@@ -129,7 +124,7 @@ def test_body_that_is_not_utf_8_reports_invalid_json(adder, raw):
     response = json_post(adder, "/add/invoke", raw)
 
     assert response.status_code == 422
-    assert response.json() == {"detail": "body must be valid JSON"}
+    assert response.json() == {"status": 422, "phase": "input", "error": 'body must be valid JSON'}
 
 
 @pytest.mark.parametrize("raw", [b"\xff", b"\x80\x81", b'{"a": "\xff"}'])
@@ -137,17 +132,17 @@ def test_a_body_that_is_not_utf_8_is_refused_by_the_stream_route_too(adder, raw)
     response = json_post(adder, "/add/invoke-stream", raw)
 
     assert response.status_code == 422
-    assert response.json() == {"detail": "body must be valid JSON"}
+    assert response.json() == {"status": 422, "phase": "input", "error": 'body must be valid JSON'}
 
 
 def test_loose_text_body_reports_invalid_json(adder):
-    detail = json_post(adder, "/add/invoke", b"hello").json()["detail"]
+    detail = json_post(adder, "/add/invoke", b"hello").json()["error"]
 
     assert detail == "body must be valid JSON"
 
 
 def test_array_body_reports_a_wrong_body_type(adder):
-    detail = json_post(adder, "/add/invoke", b"[1, 2]").json()["detail"]
+    detail = json_post(adder, "/add/invoke", b"[1, 2]").json()["error"]
 
     assert detail == "body must be a JSON object"
 
@@ -162,8 +157,7 @@ def test_absent_content_type_is_refused(adder):
     response = json_post(adder, "/add/invoke", b'{"a": 1}', content_type=None)
 
     assert response.status_code == 415
-    assert response.json() == {
-        "detail": "Content-Type must be application/json"}
+    assert response.json() == {"status": 415, "phase": "input", "error": 'Content-Type must be application/json'}
 
 
 @pytest.mark.parametrize("route", ["invoke", "invoke-stream"])
@@ -215,7 +209,7 @@ def test_trailing_slash_reaches_the_function_when_followed(adder):
     response = adder.post("/add/invoke/", json={"a": 1})
 
     assert response.status_code == 200
-    assert response.json() == {"result": {"type": "text", "value": "3"}}
+    assert response.json() == 3
 
 
 def test_route_works_under_a_prefix(client_factory, scalar):
@@ -230,46 +224,42 @@ def test_function_exception_answers_500(client_factory, failing):
     response = client.post("/boom/invoke", json={})
 
     assert response.status_code == 500
-    assert response.json() == {"error": "RuntimeError: boom"}
+    assert response.json() == {"status": 500, "phase": "execution", "error": 'RuntimeError: boom'}
 
 
 def test_unicode_travels_in_and_out(surface):
     response = surface.post("/echo/invoke", json={"text": "ñandú 你好"})
 
-    assert response.json() == {"result": {"type": "text", "value": "ñandú 你好!"}}
+    assert response.json() == "ñandú 你好!"
     assert "ñandú 你好!".encode("utf-8") in response.content
 
 
 def test_a_large_result_is_returned_whole(surface):
-    result = surface.post("/widening/invoke", json={"size": BIG}).json()["result"]
+    result = surface.post("/widening/invoke", json={"size": BIG}).json()
 
-    assert result["value"] == "x" * BIG
+    assert result == "x" * BIG
 
 
 def test_a_list_of_outputs_keeps_the_return_order(surface):
-    result = surface.post("/listing/invoke", json={}).json()["result"]
+    result = surface.post("/listing/invoke", json={}).json()
 
-    assert [item["value"] for item in result] == ["one", "two", "three"]
+    assert result == ["one", "two", "three"]
 
 
 def test_a_download_output_is_fetchable_by_its_reference(surface):
-    result = surface.post("/bundle/invoke", json={}).json()["result"]
-    fetched = surface.get(f"/returns/{result['value']}")
+    result = surface.post("/bundle/invoke", json={}).json()
+    fetched = surface.get(f"/returns/{result['reference']}")
 
-    assert result["type"] == "download"
+    assert set(result) == {"reference", "filename", "url", "media_type"}
     assert result["filename"] == "report.bin"
     assert fetched.status_code == 200
     assert fetched.content == b"payload"
 
 
-def test_a_form_output_points_at_the_prefilled_target(surface):
-    result = surface.post("/prepare/invoke", json={}).json()["result"]
-    query = parse_qs(urlparse(result["href"]).query)
-
-    assert result["type"] == "form"
-    assert result["href"].startswith("../confirm/?")
-    assert json.loads(query["prefill"][0]) == {"name": "Ana"}
-    assert surface.get("/confirm/", params={"prefill": query["prefill"][0]}).status_code == 200
+def test_data_can_be_forwarded_to_another_form(surface):
+    values = surface.post("/prepare/invoke", json={}).json()
+    assert values == {"name": "Ana"}
+    assert surface.get("/confirm/", params={"prefill": json.dumps(values)}).status_code == 200
 
 
 def test_every_answer_is_json(client_factory, scalar, failing):
@@ -295,10 +285,6 @@ def test_an_answer_is_never_cached(adder):
 
 def test_doc_presents_invoke_as_the_call_for_non_streaming_clients(adder):
     text = adder.get("/doc").text
-    calling = text.index("=== Calling ===")
-    invoke = text.index("POST <base_url>/<slug>/invoke\n")
-    stream = text.index("POST <base_url>/<slug>/invoke-stream")
-
-    assert calling < invoke < stream
-    assert "SSE for progress" in text[stream:]
-    assert "the same call" in text[stream:]
+    assert "POST <base_url>/<slug>/invoke " in text
+    assert "POST <base_url>/<slug>/invoke-stream" in text
+    assert "HTTP 200 returns the JSON value directly" in text

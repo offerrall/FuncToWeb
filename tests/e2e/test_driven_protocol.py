@@ -105,16 +105,14 @@ def test_a_result_reaches_the_host_and_travels_in_closed(host):
 
     page.wait_for_function("window.probe.results.length === 1")
 
-    assert page.evaluate("window.probe.results[0]") == [
-        {"type": "text", "value": "7"},
-    ]
+    assert page.evaluate("window.probe.results[0]") == "7"
     assert page.locator(MODAL).count() == 1
 
     page.click(CLOSE)
 
     assert outcome(page) == {
         "completed": True,
-        "results": [{"type": "text", "value": "7"}],
+        "result": "7",
     }
 
 
@@ -128,7 +126,7 @@ def test_close_on_result_closes_the_modal_and_completes(host):
 
     assert outcome(page) == {
         "completed": True,
-        "results": [{"type": "text", "value": "3"}],
+        "result": "3",
     }
     assert page.locator(MODAL).count() == 0
 
@@ -139,7 +137,7 @@ def test_a_modal_dismissed_without_running_completes_nothing(host):
     open_modal(page, "add")
     page.click(CLOSE)
 
-    assert outcome(page) == {"completed": False, "results": None}
+    assert outcome(page) == {"completed": False, "result": None}
     assert page.locator(MODAL).count() == 0
 
 
@@ -157,7 +155,7 @@ def test_a_failing_run_reaches_on_error_and_leaves_the_modal_open(host):
 
     page.click(CLOSE)
 
-    assert outcome(page) == {"completed": False, "results": None}
+    assert outcome(page) == {"completed": False, "result": None}
 
 
 def test_a_url_that_does_not_exist_still_gives_a_usable_handle(host):
@@ -169,5 +167,5 @@ def test_a_url_that_does_not_exist_still_gives_a_usable_handle(host):
 
     page.click(CLOSE)
 
-    assert outcome(page) == {"completed": False, "results": None}
+    assert outcome(page) == {"completed": False, "result": None}
     assert page.locator(MODAL).count() == 0

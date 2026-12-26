@@ -45,7 +45,7 @@ await run({
         equal("with its own title", doc.title, "Add");
         equal("and every parameter mounted",
               [...doc.querySelectorAll("#fields .pth-label")]
-                  .map((label) => label.textContent),
+                  .map((label) => label.textContent.toLowerCase()),
               ["a", "b"]);
         check("the submit is there",
               doc.getElementById("submit") !== null);
@@ -119,7 +119,7 @@ await run({
         const link = output.querySelector("a.ftw-download");
 
         check("the link is written relative to the page",
-              link.getAttribute("href").startsWith("../returns/"),
+              link.getAttribute("href").startsWith(`${PREFIX}returns/`),
               link.getAttribute("href"));
         equal("and resolves inside the prefix",
               new URL(link.href).pathname.startsWith(`${PREFIX}returns/`),

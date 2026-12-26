@@ -1,37 +1,55 @@
 # FuncToWeb
 
-**Turn typed Python functions into web interfaces.**
+Expose typed Python functions as forms and HTTP endpoints. One signature defines
+the arguments, the result, the generated UI and the machine-readable contract.
 
-Write a normal Python function with type hints. FuncToWeb turns it into a
-ready-to-use web form, validates its input and runs it over HTTP. No models, no
-duplicated schemas, no hand-written forms.
-
-The same function is also an HTTP endpoint, a contract published at `/doc` for
-people and agents, an application you mount inside FastAPI, and a page your own
-frontend opens in a modal.
-
-```python
-# pip install func-to-web
-from func_to_web import run
-
-def divide(a: float, b: float) -> float:
-    return a / b  # Any exception becomes a clean error in the page and the API
-
-run(divide)  # http://127.0.0.1:8000
+```bash
+python -m pip install func-to-web
 ```
 
-![The divide form with its result](https://offerrall.github.io/func-to-web/images/divide.png)
+```python
+from dataclasses import dataclass
+from typing import Annotated
 
-The full documentation is at https://offerrall.github.io/func-to-web/.
+from func_to_web import Min, Read, Table, app_of
 
-## Documentation
 
-- [Overview](https://offerrall.github.io/func-to-web/): one function as a form, an API, a contract and a modal; how it works.
-- [Getting started](https://offerrall.github.io/func-to-web/getting-started/): `run()`, several functions, FastAPI, the options and the examples.
-- [Types and validation](https://offerrall.github.io/func-to-web/types/): what a parameter can be, and its constraints.
-- [Files](https://offerrall.github.io/func-to-web/files/): file parameters, uploads and how long files are kept.
-- [Outputs](https://offerrall.github.io/func-to-web/outputs/): text, tables, images and downloads.
-- [Prefill and OpenForm](https://offerrall.github.io/func-to-web/prefill/): forms that open filled in, and functions that open other forms.
-- [HTTP API](https://offerrall.github.io/func-to-web/http/): `/invoke`, streaming and `/doc`.
-- [`sdk.js`](https://offerrall.github.io/func-to-web/sdk/): calling a space and opening its forms from your own frontend.
-- [Security and limits](https://offerrall.github.io/func-to-web/security/): what FuncToWeb guarantees, and what is up to you.
+@dataclass
+class Product:
+    name: str
+    units: Annotated[int, Min(0)]
+
+
+def inventory(minimum: int = 0) -> Annotated[list[Product], Table()]:
+    """List products with at least the requested quantity."""
+    products = [Product("birch", 12), Product("cork", 3)]
+    return [item for item in products if item.units >= minimum]
+
+
+def total(units: Annotated[int, Min(0)], price: float) -> float:
+    return units * price
+
+
+app = app_of([Read(inventory, path="/stock"), total])
+```
+
+Save as `workshop.py` and run `python -m uvicorn workshop:app`. Open
+`http://127.0.0.1:8000/total/` to use the form. `GET /stock?minimum=5` returns
+`[{"name":"birch","units":12}]`. Register `inventory` as an ordinary function to
+give it a form with a table. `Read` is for side-effect-free operations.
+
+- `GET /doc` lists the available operations. `GET /doc/inventory` provides the
+  full contract including the row type and presentation.
+- `POST /total/invoke` with `{"units":3,"price":2.5}` returns `7.5`.
+- `POST /total/invoke-stream` emits progress and a terminal `result` or `error`.
+- Missing or unsupported return types fail at registration. Use `-> None`
+  for a function that completes without a value.
+
+**Upgrading from 2.x** requires client changes. Read the
+[migration guide](docs/overview.md) before updating a deployed application.
+Secure the host application before exposing any endpoint.
+
+[Getting started](docs/getting-started.md) · [Types](docs/types.md) ·
+[Outputs](docs/outputs.md) · [HTTP](docs/http.md) · [Browser SDK](docs/sdk.md) ·
+[Files](docs/files.md) · [Prefill](docs/prefill.md) · [Limits](docs/security.md) ·
+[Examples](examples/) · [Changelog](CHANGELOG.md)

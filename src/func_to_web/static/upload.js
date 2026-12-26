@@ -65,9 +65,8 @@ function send(upload, onProgress) {
                 typeof data !== "object" ||
                 data.uploaded !== true
             ) {
-                const detail = data !== null && typeof data === "object"
-                    && typeof data.detail === "string" ? data.detail : null;
-
+                const reason = data?.error ?? data?.detail;
+                const detail = typeof reason === "string" ? reason : null;
                 reject(new Error(detail ?? "rejected by the server"));
                 return;
             }

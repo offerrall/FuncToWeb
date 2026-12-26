@@ -6,7 +6,6 @@ from typing import Any
 from starlette.responses import StreamingResponse
 
 from func_to_web.models.function import WebFunction
-from func_to_web.models.functions import FormAction
 from func_to_web.web.execution import execute
 from func_to_web.web.print_capture import PrintCapture
 
@@ -25,10 +24,10 @@ def stream(
     data: dict[str, Any],
     *,
     capture_prints: bool = True,
-    form: FormAction | None = None,
+    prefix: str = "",
 ) -> StreamingResponse:
     return StreamingResponse(
-        _events(web_function, data, capture_prints, form),
+        _events(web_function, data, capture_prints, prefix),
         media_type="text/event-stream",
         headers=SSE_HEADERS,
     )
@@ -45,16 +44,16 @@ async def _events(
     web_function: WebFunction,
     data: dict[str, Any],
     capture_prints: bool,
-    form: FormAction | None,
+    prefix: str,
 ) -> AsyncIterator[str]:
     capture = PrintCapture() if capture_prints else None
     done = asyncio.Event()
-    holder: dict[str, tuple[dict[str, Any], int]] = {}
+    holder: dict[str, tuple[Any, int]] = {}
 
     async def run() -> None:
         try:
             holder["response"] = await execute(web_function, data,
-                                               capture=capture, form=form)
+                                               capture=capture, prefix=prefix)
         finally:
             done.set()
 
@@ -77,12 +76,13 @@ async def _events(
     if printed is not None:
         yield _event("print", printed)
 
-    envelope, _ = holder.get(
+    envelope, status = holder.get(
         "response",
-        ({"error": "RuntimeError: the execution produced no result"}, 500),
+        ({"error": "RuntimeError: the execution produced no result",
+          "phase": "execution", "status": 500}, 500),
     )
 
-    yield _event("result", envelope)
+    yield _event("result" if status == 200 else "error", envelope)
 
 
 def _printed(capture: PrintCapture | None) -> dict[str, str] | None:

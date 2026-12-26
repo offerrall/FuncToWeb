@@ -1,14 +1,13 @@
 import json
+import json
 import re
-from typing import Annotated, get_args
-from urllib.parse import urljoin
+from typing import get_args
 
 import pytest
 
 from pytypehintweb import STATIC
 
 from func_to_web import (
-    OpenForm,
     Theme,
     WebFunction,
     WebFunctions,
@@ -47,7 +46,7 @@ def edit_note(note_id: int, text: str = "draft") -> str:
 
 def pick_note(
     note_id: int = 1,
-) -> Annotated[dict, OpenForm(edit_note, hidden=("note_id",))]:
+) -> dict:
     """Pick a note."""
     return {"note_id": note_id, "text": "picked"}
 
@@ -294,7 +293,7 @@ def test_an_opening_with_hidden_keeps_the_theme_of_the_space(
 
 
 @pytest.mark.parametrize("theme", ("light", "dark"))
-def test_the_target_page_of_an_open_form_keeps_the_theme_of_the_space(
+def test_the_prefilled_target_keeps_the_theme_of_the_space(
     client_factory,
     html_root,
     theme,
@@ -305,8 +304,7 @@ def test_the_target_page_of_an_open_form_keeps_the_theme_of_the_space(
 
     assert result.status_code == 200
 
-    href = result.json()["result"]["href"]
-    opening = client.get(urljoin("/tools/pick_note/", href))
+    opening = client.get("/tools/edit_note/", params={"prefill": json.dumps(result.json())})
 
     assert opening.status_code == 200
     assert html_root(opening.text) == ROOT_TAGS[theme]

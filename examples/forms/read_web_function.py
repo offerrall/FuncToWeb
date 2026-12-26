@@ -1,8 +1,8 @@
-"""An OpenForm can name a WebFunction, and that instance is the target."""
+"""Use a GET to load initial values for the client."""
 
 from typing import Annotated
 
-from func_to_web import Choices, Min, OpenForm, WebFunction, run
+from func_to_web import Choices, Min, Read, WebFunction, run
 
 STOCK: dict[str, int] = {"SKU-1": 12, "SKU-2": 3, "SKU-3": 0}
 
@@ -26,12 +26,8 @@ ADJUST = WebFunction(
 
 def find_article(
     sku: Sku = "SKU-1",
-) -> Annotated[dict, OpenForm(ADJUST, hidden=("sku",))]:
-    """Open the stock editor of an article by its own slug.
-
-    The OpenForm points at the WebFunction instance, so that very instance is
-    the one the space must register.
-    """
+) -> dict:
+    """Load values for the editor."""
     return {"sku": sku, "units": STOCK[sku]}
 
 
@@ -44,4 +40,4 @@ def stock_report(only_empty: bool = False) -> str:
 
 
 if __name__ == "__main__":
-    run([find_article, ADJUST, stock_report], title="Warehouse")
+    run([Read(find_article), ADJUST, stock_report], title="Warehouse")

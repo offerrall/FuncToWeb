@@ -60,11 +60,11 @@ def test_a_same_typed_fixed_tuple_is_a_list_of_exactly_its_size():
 
 def test_the_function_receives_a_real_tuple(client_factory):
     assert invoke(client_factory, mean, {"values": [1, 2.5]}) == (
-        200, {"result": {"type": "text", "value": "tuple 1.75"}})
+        200, "tuple 1.75")
     assert invoke(client_factory, mix, {"color": [0.25, 0.5, 1]}) == (
-        200, {"result": {"type": "text", "value": "tuple (0.25, 0.5, 1.0)"}})
+        200, "tuple (0.25, 0.5, 1.0)")
     assert invoke(client_factory, mix, {}) == (
-        200, {"result": {"type": "text", "value": "tuple (1.0, 0.5, 0.0)"}})
+        200, "tuple (1.0, 0.5, 0.0)")
 
 
 @pytest.mark.parametrize("fn, body, fragment", [
@@ -86,13 +86,13 @@ def test_an_immutable_model_arrives_built_with_its_tuples(client_factory):
         "layer": {"name": "Photo", "color": [1, 0, 0], "tags": ["a", "b"]},
     })
 
-    assert (status, envelope["result"]["value"]) == (
+    assert (status, envelope) == (
         200, "Layer Photo tuple (1.0, 0.0, 0.0) ('a', 'b')")
 
     status, envelope = invoke(client_factory, describe,
                               {"layer": {"name": "Plain"}})
 
-    assert (status, envelope["result"]["value"]) == (
+    assert (status, envelope) == (
         200, "Layer Plain tuple (0.0, 0.0, 1.0) ()")
 
 
@@ -107,10 +107,10 @@ def test_an_immutable_model_validates_what_it_is_given(client_factory):
 def test_a_list_and_a_tuple_in_one_union_are_named_on_the_wire(client_factory):
     assert invoke(client_factory, either, {
         "values": {"$type": "tuple[int, ...]", "$value": [1, 2]},
-    }) == (200, {"result": {"type": "text", "value": "tuple"}})
+    }) == (200, "tuple")
     assert invoke(client_factory, either, {
         "values": {"$type": "list[int]", "$value": [1, 2]},
-    }) == (200, {"result": {"type": "text", "value": "list"}})
+    }) == (200, "list")
 
 
 def test_a_tuple_whose_positions_differ_is_refused_when_prepared():

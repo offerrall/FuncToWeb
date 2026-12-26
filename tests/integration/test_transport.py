@@ -1,22 +1,4 @@
-"""The portable transport of /invoke, read by the real pipeline.
-
-pytypehintweb 1.1.0 rewrote decode() without moving its public API: the
-portable reading now belongs to the core, through schema.decode(), and the
-adapter keeps only the walk that hands every file node to the host's resolver.
-Nothing in src/ changed, and that is the reason to pin the transport here — a
-regression in that split arrives as a value in the wrong form, never as an
-import error.
-
-What other files already cover is not repeated. str, int and bool travel
-through test_http_invoke.py and test_execution.py; every plain file position
-through test_files.py and test_file_resolver.py; the outgoing direction, where
-a Python value becomes its browser form, through test_prefill.py and
-test_open_form.py. What is left, and what this file covers, is the incoming
-direction of the representations only the core can restore — the float a JSON
-writer flattens to an int, a date, a time, an enum member — and the two
-discriminated shapes a union arrives in, which no test sent through /invoke
-before.
-"""
+"""Incoming portable representations decoded by PyTypeHint."""
 
 from dataclasses import dataclass
 from datetime import date, time
@@ -115,7 +97,7 @@ def pipeline(client_factory):
 def value_of(response):
     assert response.status_code == 200
 
-    return response.json()["result"]["value"]
+    return response.json()
 
 
 def error_of(response):
@@ -331,4 +313,4 @@ def test_every_discriminated_shape_agrees_over_the_stream(pipeline, sse):
         direct = pipeline.post("/one_branch/invoke", json=body)
         streamed = pipeline.post("/one_branch/invoke-stream", json=body)
 
-        assert sse(streamed.text)[-1] == ("result", direct.json())
+        assert sse(streamed.text)[-1] == ("error" if direct.status_code != 200 else "result", direct.json())

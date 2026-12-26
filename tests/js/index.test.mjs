@@ -62,7 +62,7 @@ function open(slugs, { hash = "", prefix = "" } = {}) {
             index.location.hash = `#${slug}`;
             listeners.hashchange();
         },
-        // An OpenForm inside the iframe: the page moves itself and the new
+        // Navigation inside the iframe: the page moves itself and the new
         // page announces `ready`.
         opened(slug, query = "?prefill=%7B%7D") {
             frame.location.href = `${ORIGIN}${prefix}/${slug}/${query}`;
@@ -84,6 +84,7 @@ function open(slugs, { hash = "", prefix = "" } = {}) {
             return links;
         },
         querySelector: (selector) => {
+            if (selector.startsWith(".links")) return null;
             assert.equal(selector, "nav");
 
             return { remove() { index.navRemoved = true; } };
@@ -171,7 +172,7 @@ test("a space of one function has no sidebar", () => {
 });
 
 
-test("an OpenForm moves the highlight and the hash to the form it opened", () => {
+test("navigation moves the highlight and the hash to the form it opened", () => {
     const index = open(["alpha", "beta"], { hash: "#alpha" });
 
     index.opened("beta");
@@ -182,7 +183,7 @@ test("an OpenForm moves the highlight and the hash to the form it opened", () =>
 });
 
 
-test("following an OpenForm never reloads the prefilled page", () => {
+test("following a navigation never reloads the prefilled page", () => {
     const index = open(["alpha", "beta"], { hash: "#alpha" });
 
     index.opened("beta");

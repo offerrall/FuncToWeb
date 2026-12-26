@@ -1,6 +1,8 @@
-"""A Pillow image is returned as it is and shown as an image output."""
+"""Convert the external result to the declared transport type."""
 
 from typing import Annotated
+from io import BytesIO
+from func_to_web import Image as Preview
 
 from PIL import Image, ImageDraw
 
@@ -11,7 +13,7 @@ def gradient_badge(
     size: Annotated[int, Choices(values=(64, 128, 256, 512))] = 256,
     tint: Color = "#3b82f6",
     label: Annotated[str, Min(1), Max(12)] = "PNG",
-) -> Image.Image:
+) -> Annotated[bytes, Preview()]:
     """Draw a square gradient badge and return it as a Pillow image."""
     red = int(tint[1:3], 16)
     green = int(tint[3:5], 16)
@@ -35,7 +37,9 @@ def gradient_badge(
     draw.rectangle((8, 8, size - 9, size - 9), outline="white", width=3)
     draw.text((16, 16), label, fill="white")
 
-    return image
+    buffer = BytesIO()
+    image.save(buffer, "PNG")
+    return buffer.getvalue()
 
 
 if __name__ == "__main__":

@@ -23,6 +23,7 @@ the reason.
 | --- | --- |
 | `int`, `float`, `str`, `bool` | a number, a text, a switch |
 | `date`, `time` | a date or time picker |
+| `datetime` | ISO timestamp with seconds and optional microseconds and offset |
 | an `Enum` or `Literal[...]` | a dropdown |
 | `list[T]` | a list of fields, with add and remove |
 | `tuple[T, ...]` | the same list; the function gets a real `tuple` |
@@ -154,3 +155,10 @@ The complete catalog of types and atoms is in
   built. So is a `float` default so small or so large that JavaScript writes it
   with an exponent (`1e-7`, `1e21`), on a field without `Choices`.
 - A tuple whose positions differ, such as `tuple[int, str]`, has no form.
+
+## Timestamps
+
+Use `datetime` for a combined date and time. The portable form preserves naive
+values and fixed offsets in whole minutes. It accepts `Z` for UTC and writes
+`+00:00`. Time zone names and the `fold` attribute are not preserved. Store a
+zone identifier as a separate field if your application needs it.

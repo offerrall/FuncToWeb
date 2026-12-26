@@ -1,10 +1,21 @@
-"""A pandas DataFrame is a table output, with its own columns as headers."""
+"""Convert the external result to the declared transport type."""
 
 from typing import Annotated
+from dataclasses import dataclass
+from func_to_web import Table
 
 import pandas as pd
 
 from func_to_web import Choices, Max, Min, run
+
+
+@dataclass
+class Row:
+    product: str
+    region: str
+    units: int
+    price: float
+    revenue: float
 
 
 def sales_report(
@@ -13,8 +24,8 @@ def sales_report(
         str, Choices(values=("north", "south", "east"))
     ] = "north",
     sort_by_revenue: bool = True,
-) -> pd.DataFrame:
-    """Build an in-memory sales report and return it as a pandas DataFrame."""
+) -> Annotated[list[Row], Table()]:
+    """Build an in-memory sales report and present typed rows."""
     frame = pd.DataFrame(
         {
             "product": [f"SKU-{index + 1:03d}" for index in range(rows)],
@@ -28,7 +39,7 @@ def sales_report(
     if sort_by_revenue:
         frame = frame.sort_values("revenue", ascending=False)
 
-    return frame
+    return [Row(**record) for record in frame.to_dict("records")]
 
 
 if __name__ == "__main__":

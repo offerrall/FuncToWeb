@@ -21,12 +21,13 @@ from pytypehint import (
 from pytypehintweb import COLOR_PATTERN, EMAIL_PATTERN, Color, Email
 
 from func_to_web.config import __version__
-from func_to_web.models.function import WebFunction, page_of
+from func_to_web.models.function import Read, WebFunction, page_of
 from func_to_web.models.functions import WebFunctions
 from func_to_web.models.return_parser import (
     Download,
-    OpenForm,
+    Image,
     ReturnContractError,
+    Table,
 )
 from func_to_web.templates.theme import Theme
 from func_to_web.web.router import app_of
@@ -39,7 +40,9 @@ __all__ = [
     "WebFunction",
     "WebFunctions",
     "Download",
-    "OpenForm",
+    "Table",
+    "Image",
+    "Read",
     "ReturnContractError",
     "Theme",
     "__version__",

@@ -1,10 +1,21 @@
-"""A polars DataFrame is a table output, exactly like the pandas one."""
+"""Convert the external result to the declared transport type."""
 
 from typing import Annotated
+from dataclasses import dataclass
+from func_to_web import Table
 
 import polars as pl
 
 from func_to_web import Choices, Max, Min, run
+
+
+@dataclass
+class Row:
+    item: str
+    warehouse: str
+    stock: int
+    weight_kg: float
+    total_kg: float
 
 
 def inventory_report(
@@ -13,7 +24,7 @@ def inventory_report(
         str, Choices(values=("madrid", "lisbon", "porto"))
     ] = "madrid",
     only_low_stock: bool = False,
-) -> pl.DataFrame:
+) -> Annotated[list[Row], Table()]:
     """Build an in-memory inventory report as a polars DataFrame."""
     frame = pl.DataFrame(
         {
@@ -31,7 +42,7 @@ def inventory_report(
     if only_low_stock:
         frame = frame.filter(pl.col("stock") < 30)
 
-    return frame
+    return [Row(**record) for record in frame.to_dicts()]
 
 
 if __name__ == "__main__":

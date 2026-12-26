@@ -236,7 +236,7 @@ def test_invalid_reference_is_refused(uploader_client, uploads_dir, reference):
     response = send(uploader_client, reference)
 
     assert response.status_code == 400
-    assert response.json()["detail"].startswith("X-File-Reference ")
+    assert response.json()["error"].startswith("X-File-Reference ")
     assert names_in(uploads_dir) == []
 
 
@@ -254,7 +254,7 @@ def test_missing_reference_header_is_refused(uploader_client, uploads_dir):
     response = send(uploader_client, None)
 
     assert response.status_code == 400
-    assert response.json() == {"detail": "X-File-Reference must be a file name"}
+    assert response.json() == {"status": 400, "phase": "input", "error": 'X-File-Reference must be a file name'}
     assert names_in(uploads_dir) == []
 
 
@@ -610,9 +610,7 @@ def test_a_published_reference_is_refused_with_its_own_message(uploader_client):
     response = send(uploader_client, "a.txt", b"two")
 
     assert response.status_code == CONFLICT
-    assert response.json() == {
-        "detail": "a file with this reference already exists"
-    }
+    assert response.json() == {"status": CONFLICT, "phase": "input", "error": 'a file with this reference already exists'}
 
 
 def test_a_refused_second_upload_leaves_no_partial(uploader_client,
@@ -659,7 +657,7 @@ def test_a_malformed_reference_is_still_a_400_not_a_conflict(uploader_client,
     response = send(uploader_client, reference, b"other")
 
     assert response.status_code == 400
-    assert response.json()["detail"].startswith("X-File-Reference ")
+    assert response.json()["error"].startswith("X-File-Reference ")
 
 
 def test_success_body_is_exactly_the_uploaded_flag(uploader_client):
@@ -675,9 +673,7 @@ def test_too_large_message_names_the_limit(limited_client):
     response = send(client, "a.txt", b"x" * 8)
 
     assert response.status_code == 413
-    assert response.json() == {
-        "detail": "uploaded file exceeds the maximum size of 7 bytes"
-    }
+    assert response.json() == {"status": 413, "phase": "input", "error": 'uploaded file exceeds the maximum size of 7 bytes'}
 
 
 def test_streamed_and_declared_rejections_share_one_message(limited_client):
@@ -820,7 +816,7 @@ def test_a_reference_the_filesystem_cannot_store_is_refused_with_400(
     response = send(client, reference)
 
     assert response.status_code == 400
-    assert response.json()["detail"].startswith("X-File-Reference ")
+    assert response.json()["error"].startswith("X-File-Reference ")
     assert names_in(uploads_dir) == []
 
 
@@ -847,7 +843,7 @@ def test_one_byte_over_the_limit_names_the_computed_limit(tolerant_client,
     response = send(client, "a" * (REFERENCE_LIMIT + 1))
 
     assert response.status_code == 400
-    assert response.json()["detail"] == (
+    assert response.json()["error"] == (
         f"X-File-Reference is longer than {REFERENCE_LIMIT} bytes"
     )
     assert names_in(uploads_dir) == []
@@ -894,4 +890,4 @@ def test_uploaded_file_is_reachable_by_the_function(client_factory,
     response = client.post("/read/invoke", json={"document": "a.txt"})
 
     assert response.status_code == 200
-    assert response.json()["result"]["value"] == "hello"
+    assert response.json() == "hello"

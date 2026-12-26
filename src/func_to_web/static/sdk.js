@@ -170,7 +170,7 @@ function parseEvent(block) {
     try {
         return { name, data: JSON.parse(data.join("\n")) };
     } catch {
-        return { name, data: null };
+        throw new FuncToWebError("invalid event JSON");
     }
 }
 
@@ -219,56 +219,10 @@ async function decoded(response) {
 
 
 function refusal(response, payload) {
-    if (isRecord(payload) && typeof payload.detail === "string") {
-        return payload.detail;
-    }
-
-    if (isRecord(payload) && payload.detail !== undefined) {
-        return JSON.stringify(payload.detail);
-    }
-
-    return `the answer of ${response.url || "the server"} is not an envelope `
-        + `(HTTP ${response.status})`;
-}
-
-
-async function envelopeOf(response, url) {
-    const payload = await decoded(response);
-
-    if (isRecord(payload)
-        && (Object.hasOwn(payload, "result") || Object.hasOwn(payload, "error"))) {
-        return payload;
-    }
-
-    throw new FuncToWebError(refusal(response, payload), {
-        status: response.status,
-        url,
-        envelope: payload,
-    });
-}
-
-
-export function outputsOf(envelope, { url = null, status = null } = {}) {
-    if (!isRecord(envelope)) {
-        throw new FuncToWebError("the answer is not a JSON object",
-                                 { url, status, envelope });
-    }
-
-    const answered = Object.hasOwn(envelope, "result");
-    const failed = Object.hasOwn(envelope, "error");
-
-    if (answered === failed) {
-        throw new FuncToWebError(
-            "the answer carries neither result nor error, or carries both",
-            { url, status, envelope });
-    }
-
-    if (failed) {
-        throw new FuncToWebError(String(envelope.error),
-                                 { url, status, envelope });
-    }
-
-    return Array.isArray(envelope.result) ? envelope.result : [envelope.result];
+    if (typeof payload?.error === "string") return payload.error;
+    if (typeof payload?.detail === "string") return payload.detail;
+    if (payload?.detail !== undefined) return JSON.stringify(payload.detail);
+    return `Invalid response (HTTP ${response.status})`;
 }
 
 
@@ -291,8 +245,18 @@ export async function call(url, args = {}, { signal = null } = {}) {
     const response = await reached(
         target, signal, globalThis.fetch(target, posted(target, args, signal)));
 
-    return outputsOf(await envelopeOf(response, target),
-                     { url: target, status: response.status });
+    let payload;
+    try {
+        payload = await response.json();
+    } catch (cause) {
+        throw new FuncToWebError("Invalid JSON response",
+            { status: response.status, url: target, cause });
+    }
+    if (!response.ok) {
+        throw new FuncToWebError(refusal(response, payload),
+            { status: response.status, url: target, envelope: payload });
+    }
+    return payload;
 }
 
 
@@ -306,8 +270,9 @@ export async function* events(url, args = {}, { signal = null } = {}) {
         target, signal, globalThis.fetch(target, options));
 
     if (!response.ok || response.body === null || response.body === undefined) {
-        throw new FuncToWebError(refusal(response, await decoded(response)),
-                                 { url: target, status: response.status });
+        const envelope = await decoded(response);
+        throw new FuncToWebError(refusal(response, envelope),
+                                 { url: target, status: response.status, envelope });
     }
 
     yield* sent(response, target, signal);
@@ -325,8 +290,11 @@ export async function callStream(url, args = {}, options = {}) {
             if (onPrint !== null && typeof event.data?.text === "string") {
                 onPrint(event.data.text);
             }
-        } else if (event.name === "result" && event.data !== null) {
-            return outputsOf(event.data, { url: target, status: 200 });
+        } else if (event.name === "result") {
+            return event.data;
+        } else if (event.name === "error") {
+            throw new FuncToWebError(event.data?.error ?? "Invalid error event",
+                { status: event.data?.status, url: target, envelope: event.data });
         }
     }
 
@@ -370,8 +338,9 @@ export async function doc(spaceUrl, { signal = null } = {}) {
     }));
 
     if (!response.ok) {
-        throw new FuncToWebError(refusal(response, await decoded(response)),
-                                 { url: target, status: response.status });
+        const envelope = await decoded(response);
+        throw new FuncToWebError(refusal(response, envelope),
+                                 { url: target, status: response.status, envelope });
     }
 
     return await response.text();
@@ -380,15 +349,6 @@ export async function doc(spaceUrl, { signal = null } = {}) {
 
 export function downloadUrl(spaceUrl, reference) {
     return `${trimmed(spaceUrl)}/returns/${encodeURIComponent(reference)}`;
-}
-
-
-export function formUrl(spaceUrl, output) {
-    const href = output.href;
-
-    return href.startsWith("../")
-        ? `${trimmed(spaceUrl)}/${href.slice(3)}`
-        : href;
 }
 
 
@@ -487,11 +447,11 @@ function announced(data) {
 
 export function listen(iframe, handlers = {}) {
     const {
-        onReady = null, onResult = null, onError = null, onNavigate = null,
+        onReady = null, onResult = null, onError = null,
         onResize = null, onBusy = null,
     } = handlers;
 
-    const cache = { ready: false, results: null, error: null };
+    const cache = { ready: false, completed: false, result: null, error: null };
 
     function received(event) {
         const source = iframe.contentWindow;
@@ -508,17 +468,16 @@ export function listen(iframe, handlers = {}) {
 
             if (onReady !== null) onReady();
         } else if (message.kind === "result") {
-            if (!Array.isArray(message.outputs)) return;
+            if (!Object.hasOwn(message, "result")) return;
 
-            cache.results = message.outputs;
+            cache.completed = true;
+            cache.result = message.result;
 
-            if (onResult !== null) onResult(message.outputs);
+            if (onResult !== null) onResult(message.result);
         } else if (message.kind === "error") {
             cache.error = message.message;
 
             if (onError !== null) onError(message.message);
-        } else if (message.kind === "navigate") {
-            if (onNavigate !== null) onNavigate(message.href);
         } else if (message.kind === "resize") {
             if (!Number.isSafeInteger(message.height) || message.height <= 0) return;
             if (onResize !== null) onResize(message.height);
@@ -609,8 +568,8 @@ export function openModal(url, options = {}) {
             panel.style.setProperty("--ftw-content-height", `${size}px`);
             panel.removeAttribute("data-ftw-sizing");
         },
-        onResult(outputs) {
-            if (onResult !== null) onResult(outputs);
+        onResult(result) {
+            if (onResult !== null) onResult(result);
             if (closeOnResult) close();
         },
         onError,
@@ -633,8 +592,8 @@ export function openModal(url, options = {}) {
         if (onClose !== null) onClose();
 
         settle({
-            completed: channel.cache.results !== null,
-            results: channel.cache.results,
+            completed: channel.cache.completed,
+            result: channel.cache.result,
         });
     }
 

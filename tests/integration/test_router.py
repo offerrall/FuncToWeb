@@ -6,7 +6,6 @@ from starlette.routing import Route
 from func_to_web import (
     Download,
     FileHint,
-    OpenForm,
     WebFunction,
     WebFunctions,
     app_of,
@@ -72,10 +71,7 @@ def edit_product(product_id: int, name: str = "x") -> str:
     return name
 
 
-def select_product(product_id: int = 1) -> Annotated[
-    dict,
-    OpenForm(edit_product, hidden=("product_id",)),
-]:
+def select_product(product_id: int = 1) -> dict:
     """Selects a product."""
     return {"product_id": product_id, "name": "chosen"}
 
@@ -100,7 +96,7 @@ def test_a_single_function_registers_only_the_five_fixed_routes(
 ):
     app = app_factory(scalar)
 
-    assert routes_of(app) == [*group_of("add"), DOC_ROUTE, STATIC_ROUTE,
+    assert routes_of(app) == [*group_of("add"), ("/doc/{slug}", ("GET",)), DOC_ROUTE, STATIC_ROUTE,
                               INDEX_ROUTE]
 
 
@@ -112,7 +108,7 @@ def test_each_function_registers_its_own_group_in_space_order(
     assert routes_of(app) == [
         *group_of("add"),
         *group_of("multiply"),
-        DOC_ROUTE,
+        ("/doc/{slug}", ("GET",)), DOC_ROUTE,
         STATIC_ROUTE,
         INDEX_ROUTE,
     ]
@@ -225,7 +221,7 @@ def test_registration_order_is_functions_upload_returns_doc_static(
         *group_of("makes_file"),
         UPLOAD_ROUTE,
         RETURNS_ROUTE,
-        DOC_ROUTE,
+        ("/doc/{slug}", ("GET",)), DOC_ROUTE,
         STATIC_ROUTE,
         INDEX_ROUTE,
     ]
@@ -238,7 +234,7 @@ def test_no_route_is_registered_twice(app_factory, scalar):
     registered = routes_of(app)
 
     assert len(registered) == len(set(registered))
-    assert len(registered) == 6 * 3 + 5
+    assert len(registered) == 6 * 3 + 6
 
 
 def test_no_path_carries_two_registrations_of_the_same_method(
@@ -423,7 +419,7 @@ def test_a_reserved_slug_is_refused_even_without_that_route(scalar, slug):
 def test_a_name_with_capitals_registers_the_route_with_them(app_factory):
     app = app_factory(MyTool)
 
-    assert routes_of(app) == [*group_of("MyTool"), DOC_ROUTE, STATIC_ROUTE,
+    assert routes_of(app) == [*group_of("MyTool"), ("/doc/{slug}", ("GET",)), DOC_ROUTE, STATIC_ROUTE,
                               INDEX_ROUTE]
 
 
@@ -441,36 +437,26 @@ def test_invoke_is_case_sensitive_too(client_factory):
     assert client.post("/mytool/invoke", json={"a": 1}).status_code == 404
 
 
-def test_open_form_registers_no_extra_route(app_factory):
+def test_dict_registers_no_extra_route(app_factory):
     app = app_factory([select_product, edit_product])
 
     assert routes_of(app) == [
         *group_of("select_product"),
         *group_of("edit_product"),
-        DOC_ROUTE,
+        ("/doc/{slug}", ("GET",)), DOC_ROUTE,
         STATIC_ROUTE,
         INDEX_ROUTE,
     ]
 
 
-def test_open_form_between_functions_of_the_same_space_resolves(
-    client_factory,
-):
-    client = client_factory([select_product, edit_product])
-
-    result = client.post("/select_product/invoke",
-                         json={"product_id": 7}).json()["result"]
-
-    assert result["type"] == "form"
-    assert result["href"].startswith("../edit_product/?")
+def test_dict_requires_no_other_registered_function(client_factory):
+    client = client_factory(select_product)
+    assert client.post("/select_product/invoke", json={"product_id": 7}).json() == {
+        "product_id": 7, "name": "chosen"
+    }
 
 
-def test_open_form_alone_in_the_space_is_refused():
-    with pytest.raises(TypeError, match="not registered in this space"):
-        app_of(select_product)
-
-
-def test_open_form_does_not_register_the_returns_route(app_factory):
+def test_dict_does_not_register_the_returns_route(app_factory):
     app = app_factory([select_product, edit_product])
 
     assert RETURNS_ROUTE not in routes_of(app)
@@ -484,17 +470,13 @@ def test_the_same_prepared_space_serves_from_two_routers(
     first = client_factory(space, prefix="/one")
     second = client_factory(space, prefix="/two")
 
-    assert first.post("/one/add/invoke", json={"a": 1, "b": 2}).json() == {
-        "result": {"type": "text", "value": "3"}
-    }
-    assert second.post("/two/add/invoke", json={"a": 1, "b": 2}).json() == {
-        "result": {"type": "text", "value": "3"}
-    }
+    assert first.post("/one/add/invoke", json={"a": 1, "b": 2}).json() == 3
+    assert second.post("/two/add/invoke", json={"a": 1, "b": 2}).json() == 3
 
 
 def test_mounting_a_prepared_space_twice_does_not_alter_it(scalar):
     space = WebFunctions((WebFunction(scalar),), title="Shared")
-    before = (space.functions, space.title, space.document, dict(space.forms))
+    before = (space.functions, space.title, space.document)
 
     app_of(space)
     app_of(space, theme="dark")
@@ -502,7 +484,6 @@ def test_mounting_a_prepared_space_twice_does_not_alter_it(scalar):
     assert space.functions is before[0]
     assert space.title == before[1]
     assert space.document == before[2]
-    assert space.forms == before[3]
 
 
 def test_two_routers_over_one_space_keep_their_own_theme(

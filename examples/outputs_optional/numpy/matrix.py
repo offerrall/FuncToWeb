@@ -1,4 +1,4 @@
-"""A 2D numpy array is a table output, with generated headers."""
+"""Convert the external result to the declared transport type."""
 
 from typing import Annotated
 
@@ -15,18 +15,18 @@ def multiplication_table(
     operation: Annotated[
         str, Choices(values=("multiply", "add", "power"))
     ] = "multiply",
-) -> np.ndarray:
-    """Build a 2D numpy array, rendered as a table with generated headers."""
+) -> list[list[int]]:
+    """Build a matrix and return regular Python numbers."""
     left = np.arange(1, rows + 1).reshape(rows, 1)
     right = np.arange(1, columns + 1).reshape(1, columns)
 
     if operation == "add":
-        return left + right
+        return (left + right).tolist()
 
     if operation == "power":
-        return left**right
+        return (left**right).tolist()
 
-    return left * right
+    return (left * right).tolist()
 
 
 if __name__ == "__main__":

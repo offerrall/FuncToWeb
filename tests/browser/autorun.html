@@ -136,7 +136,7 @@ await run({
         equal("the host was handed the outputs without anyone clicking",
               results[0].length, 1);
         equal("and they are the ones the function returned",
-              results[0][0].value, "3");
+              results[0], "3");
 
         const inner = modal.iframe.contentDocument;
 

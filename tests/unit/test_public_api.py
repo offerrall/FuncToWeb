@@ -15,7 +15,7 @@ from func_to_web.models.function import WebFunction as _WebFunction
 from func_to_web.models.function import page_of as _page_of
 from func_to_web.models.functions import WebFunctions as _WebFunctions
 from func_to_web.models.return_parser import Download as _Download
-from func_to_web.models.return_parser import OpenForm as _OpenForm
+from func_to_web.models.return_parser import Table as _Table
 from func_to_web.models.return_parser import (
     ReturnContractError as _ReturnContractError,
 )
@@ -30,7 +30,9 @@ OWN_NAMES = (
     "WebFunction",
     "WebFunctions",
     "Download",
-    "OpenForm",
+    "Table",
+    "Image",
+    "Read",
     "ReturnContractError",
     "Theme",
     "__version__",
@@ -91,7 +93,9 @@ DOCSTRING_OWNERS = (
     "WebFunction",
     "WebFunctions",
     "Download",
-    "OpenForm",
+    "Table",
+    "Image",
+    "Read",
     "ReturnContractError",
 )
 
@@ -247,7 +251,7 @@ def test_the_three_entry_points_are_callable(name):
         ("WebFunction", _WebFunction),
         ("WebFunctions", _WebFunctions),
         ("Download", _Download),
-        ("OpenForm", _OpenForm),
+        ("Table", _Table),
         ("ReturnContractError", _ReturnContractError),
     ),
 )
@@ -263,7 +267,7 @@ def test_the_resolution_machinery_is_not_reexported(name):
 
 @pytest.mark.parametrize(
     "name",
-    ("WebFunction", "WebFunctions", "Download", "OpenForm"),
+    ("WebFunction", "WebFunctions", "Download", "Table"),
 )
 def test_public_model_classes_are_frozen_dataclasses(name):
     cls = getattr(func_to_web, name)

@@ -38,7 +38,7 @@ const write = (text) => { log.textContent += `${text}\\n`; };
 document.getElementById("summary").addEventListener("click", () => {
     openModal("__PREFIX__/summary", {
         autorun: true,
-        onResult: (outputs) => write(`ready: ${outputs[0].filename}`),
+        onResult: (file) => write(`ready: ${file.filename}`),
     });
 });
 
@@ -47,14 +47,14 @@ document.getElementById("chosen").addEventListener("click", () => {
         autorun: true,
         prefill: {month: "2026-03-01"},
         hidden: ["month"],
-        onResult: (outputs) => write(`ready: ${outputs[0].filename}`),
+        onResult: (file) => write(`ready: ${file.filename}`),
     });
 });
 
 document.getElementById("named").addEventListener("click", () => {
     openModal("__PREFIX__/named_report", {
         autorun: true,
-        onResult: (outputs) => write(`ready: ${outputs[0].filename}`),
+        onResult: (file) => write(`ready: ${file.filename}`),
     });
 });
 </script>

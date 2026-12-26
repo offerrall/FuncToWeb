@@ -128,6 +128,7 @@ def test_the_router_is_mounted_at_the_root(served):
         ("/add/", ("GET",)),
         ("/add/invoke", ("POST",)),
         ("/add/invoke-stream", ("POST",)),
+        ("/doc/{slug}", ("GET",)),
         ("/doc", ("GET",)),
         ("/static/{name:path}", ("GET",)),
         ("/", ("GET",)),
@@ -156,7 +157,7 @@ def test_the_index_is_the_only_route_run_adds_over_the_router(served):
     assert paths_of(application_of(served)) == [
         "/add/", "/add/invoke", "/add/invoke-stream",
         "/read/", "/read/invoke", "/read/invoke-stream",
-        "/upload", "/doc", "/static/{name:path}", "/",
+        "/upload", "/doc/{slug}", "/doc", "/static/{name:path}", "/",
     ]
 
 
@@ -268,11 +269,11 @@ def test_the_storage_directories_reach_the_router(served, tmp_path):
     with TestClient(application_of(served)) as client:
         stored = client.post("/upload", content=b"body",
                              headers={"X-File-Reference": "a.txt"})
-        result = client.post("/bundle/invoke", json={}).json()["result"]
+        result = client.post("/bundle/invoke", json={}).json()
 
     assert stored.status_code == 200
     assert len(list(uploads.iterdir())) == 1
-    assert [entry.name for entry in returns.iterdir()] == [result["value"]]
+    assert [entry.name for entry in returns.iterdir()] == [result["reference"]]
 
 
 def test_the_effective_directories_are_announced(served, capsys, tmp_path):

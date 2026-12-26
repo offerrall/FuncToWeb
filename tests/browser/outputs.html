@@ -224,8 +224,8 @@ await run({
 
         const image = output.querySelector("img.ftw-output-img");
 
-        check("carried as a PNG data URI",
-              image.src.startsWith("data:image/png;base64,"),
+        check("served by the returns endpoint",
+              image.src.includes("/returns/"),
               image.src.slice(0, 40));
 
         await waitFor("the image to decode",
@@ -252,7 +252,7 @@ await run({
               link.getAttribute("download"), "out.txt");
         equal("its name is the filename", link.textContent, "out.txt");
         check("it points relative to the page, not to the host",
-              link.getAttribute("href").startsWith("../returns/"),
+              link.getAttribute("href").startsWith("/returns/"),
               link.getAttribute("href"));
 
         const answer = await fetch(link.href);
@@ -265,58 +265,16 @@ await run({
     async form() {
         const page = await openPage("as_form/");
 
-        let href = null;
-        let name = null;
-
-        const observer = new page.win.MutationObserver(() => {
-            const found = page.doc.querySelector("#result .ftw-output-form");
-
-            if (found !== null && href === null) {
-                href = found.querySelector("a.ftw-download")
-                    .getAttribute("href");
-                name = found.querySelector("span:not(.ftw-icon)").textContent;
-            }
-        });
-
-        observer.observe(page.doc.getElementById("result"),
-                         { childList: true, subtree: true });
-
-        page.doc.getElementById("submit").click();
-
-        await waitFor("the form output", () => href !== null);
-        observer.disconnect();
-
-        check("the opening is announced", name === "Opening the form…", name);
-        check("through a link relative to the page",
-              href.startsWith("../edit/?"), href);
-
-        await waitFor("the browser to follow it",
-                      () => page.frame.contentDocument.title === "Edit"
-                         && page.frame.contentDocument.querySelector(
-                             "#fields .pth-field") !== null);
-
-        const landed = page.frame.contentDocument;
-
-        equal("the target form really opens", landed.title, "Edit");
-        equal("prefilled with what was returned",
-              [...landed.querySelectorAll("#fields .pth-label")]
-                  .map((label) => label.textContent),
-              ["name"]);
-        equal("and the hidden parameter is not shown",
-              landed.querySelector("#fields input").value, "chosen");
+        await runToResult(page);
+        equal("the object remains data", JSON.parse(valueOf(page.doc, "text")),
+              { product_id: 7, name: "chosen" });
     },
 
     async several() {
         const page = await openPage("as_several/");
-
         await runToResult(page);
-
-        equal("a list of values becomes one output each",
-              outputKinds(page.doc),
-              ["ftw-output ftw-output-text", "ftw-output ftw-output-text"]);
-        equal("in the order the function returned them",
-              [...page.doc.querySelectorAll("#result .ftw-output-value")]
-                  .map((value) => value.textContent),
+        equal("a list is one result", outputKinds(page.doc), ["ftw-output ftw-output-text"]);
+        equal("in declaration order", JSON.parse(valueOf(page.doc, "text")),
               ["first answer", "second answer"]);
     },
 
@@ -328,7 +286,7 @@ await run({
         equal("an output the client cannot render becomes an error",
               outputKinds(page.doc), ["ftw-output ftw-output-error"]);
         equal("saying so plainly",
-              valueOf(page.doc, "error"), "Invalid server response");
+              valueOf(page.doc, "error"), "invalid event JSON");
     },
 
     async icons() {

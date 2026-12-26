@@ -1,7 +1,7 @@
+import json
 import threading
 from pathlib import Path
 from typing import Annotated
-from urllib.parse import parse_qs, urlparse
 
 import pytest
 from fastapi import FastAPI
@@ -10,7 +10,6 @@ from fastapi.testclient import TestClient
 from func_to_web import (
     Download,
     FileHint,
-    OpenForm,
     WebFunction,
     app_of,
 )
@@ -149,12 +148,12 @@ def edit_beta(beta: int = 0) -> str:
     return f"beta {beta}"
 
 
-def pick_alpha(seed: int = 1) -> Annotated[dict, OpenForm(edit_alpha)]:
+def pick_alpha(seed: int = 1) -> dict:
     """Opens the alpha editor."""
     return {"alpha": seed * 10}
 
 
-def pick_beta(seed: int = 1) -> Annotated[dict, OpenForm(edit_beta)]:
+def pick_beta(seed: int = 1) -> dict:
     """Opens the beta editor."""
     return {"beta": seed * 100}
 
@@ -166,17 +165,11 @@ def printed_text(events):
 
 
 def result_of(events):
-    return next(payload for name, payload in events if name == "result")
+    return next(payload for name, payload in events if name in ("result", "error"))
 
 
 def names_of(events):
     return [name for name, _ in events]
-
-
-def prefill_of(envelope):
-    query = parse_qs(urlparse(envelope["result"]["href"]).query)
-
-    return query["prefill"][0]
 
 
 @pytest.fixture
@@ -216,8 +209,8 @@ def test_two_concurrent_invocations_keep_their_own_result(client_factory, gate):
         lambda: client.post("/add/invoke", json={"a": 10, "b": 20}),
     ])
 
-    assert first.json() == {"result": {"type": "text", "value": "3"}}
-    assert second.json() == {"result": {"type": "text", "value": "30"}}
+    assert first.json() == 3
+    assert second.json() == 30
 
 
 def test_two_concurrent_streams_keep_their_own_result(client_factory, gate, sse):
@@ -231,12 +224,8 @@ def test_two_concurrent_streams_keep_their_own_result(client_factory, gate, sse)
     assert (first.status_code, second.status_code) == (200, 200)
     assert names_of(sse(first.text))[0] == "start"
     assert names_of(sse(second.text))[0] == "start"
-    assert result_of(sse(first.text)) == {
-        "result": {"type": "text", "value": "3"}
-    }
-    assert result_of(sse(second.text)) == {
-        "result": {"type": "text", "value": "30"}
-    }
+    assert result_of(sse(first.text)) == 3
+    assert result_of(sse(second.text)) == 30
 
 
 def test_concurrent_prints_never_reach_the_other_stream(
@@ -256,12 +245,8 @@ def test_concurrent_prints_never_reach_the_other_stream(
     assert printed_text(beta_events) == "beta-0\nbeta-1\nbeta-2\n"
     assert "beta" not in printed_text(alpha_events)
     assert "alpha" not in printed_text(beta_events)
-    assert result_of(alpha_events) == {
-        "result": {"type": "text", "value": "alpha"}
-    }
-    assert result_of(beta_events) == {
-        "result": {"type": "text", "value": "beta"}
-    }
+    assert result_of(alpha_events) == "alpha"
+    assert result_of(beta_events) == "beta"
 
 
 def test_a_failing_execution_does_not_disturb_a_concurrent_one(
@@ -275,9 +260,9 @@ def test_a_failing_execution_does_not_disturb_a_concurrent_one(
     ])
 
     assert good.status_code == 200
-    assert good.json() == {"result": {"type": "text", "value": "9"}}
+    assert good.json() == 9
     assert bad.status_code == 500
-    assert bad.json() == {"error": "RuntimeError: boom"}
+    assert bad.json() == {"status": 500, "phase": "execution", "error": 'RuntimeError: boom'}
 
 
 def test_a_failing_stream_does_not_disturb_a_concurrent_one(
@@ -291,10 +276,8 @@ def test_a_failing_stream_does_not_disturb_a_concurrent_one(
     ])
 
     assert (good.status_code, bad.status_code) == (200, 200)
-    assert result_of(sse(good.text)) == {
-        "result": {"type": "text", "value": "9"}
-    }
-    assert result_of(sse(bad.text)) == {"error": "RuntimeError: boom"}
+    assert result_of(sse(good.text)) == 9
+    assert result_of(sse(bad.text)) == {"status": 500, "phase": "execution", "error": 'RuntimeError: boom'}
 
 
 def test_two_concurrent_uploads_of_different_references_both_land(
@@ -359,7 +342,7 @@ def test_two_concurrent_downloads_are_both_served_whole(client_factory, gate):
     client = client_factory(bundle)
     references = [
         client.post("/bundle/invoke", json={"size": 4096})
-        .json()["result"]["value"]
+        .json()["reference"]
         for _ in range(2)
     ]
 
@@ -416,8 +399,8 @@ def test_two_routers_in_one_app_do_not_shadow_each_other(
         )),
     ])
 
-    assert first.json() == {"result": {"type": "text", "value": "3"}}
-    assert second.json() == {"result": {"type": "text", "value": "done"}}
+    assert first.json() == 3
+    assert second.json() == "done"
     assert client.post("/first/chatty/invoke", json={}).status_code == 404
     assert client.post("/second/add/invoke", json={"a": 1}).status_code == 404
     assert client.get("/first/doc").text.startswith("=== Adders ===")
@@ -435,8 +418,8 @@ def test_two_spaces_can_serve_the_same_slug(clients, gate):
         released(gate, lambda: client.post("/second/add/invoke", json={"a": 5})),
     ])
 
-    assert first.json() == {"result": {"type": "text", "value": "6"}}
-    assert second.json() == {"result": {"type": "text", "value": "1005"}}
+    assert first.json() == 6
+    assert second.json() == 1005
 
 
 def test_an_open_form_resolves_inside_its_own_space(clients, gate):
@@ -456,11 +439,8 @@ def test_an_open_form_resolves_inside_its_own_space(clients, gate):
         released(gate, lambda: client.post("/second/pick/invoke", json={"seed": 2})),
     ])
 
-    alpha_prefill = prefill_of(first.json())
-    beta_prefill = prefill_of(second.json())
-
-    assert first.json()["result"]["href"].startswith("../edit/?")
-    assert second.json()["result"]["href"].startswith("../edit/?")
+    alpha_prefill = json.dumps(first.json())
+    beta_prefill = json.dumps(second.json())
     assert alpha_prefill != beta_prefill
     assert client.get("/first/edit/", params={"prefill": alpha_prefill}).status_code == 200
     assert client.get("/second/edit/", params={"prefill": beta_prefill}).status_code == 200
@@ -480,12 +460,8 @@ def test_an_open_form_target_of_one_space_is_unknown_to_the_other(clients):
     ]))
     client = clients(app)
 
-    assert client.post("/first/edit/invoke", json={"alpha": 5}).json() == {
-        "result": {"type": "text", "value": "alpha 5"}
-    }
-    assert client.post("/second/edit/invoke", json={"beta": 5}).json() == {
-        "result": {"type": "text", "value": "beta 5"}
-    }
+    assert client.post("/first/edit/invoke", json={"alpha": 5}).json() == "alpha 5"
+    assert client.post("/second/edit/invoke", json={"beta": 5}).json() == "beta 5"
     assert client.post("/first/edit/invoke", json={"beta": 5}).status_code == 422
     assert client.post("/second/edit/invoke", json={"alpha": 5}).status_code == 422
 
@@ -535,7 +511,7 @@ def test_a_burst_of_concurrent_work_leaves_no_partial_file(
         for reference in references
     ])
 
-    stored = [answer.json()["result"]["value"] for answer in downloads]
+    stored = [answer.json()["reference"] for answer in downloads]
 
     fetch_gate = gate_of(len(stored))
 

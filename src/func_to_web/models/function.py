@@ -9,6 +9,7 @@ from pytypehint import FileHint, SchemaValueError, Signature, signature_of
 from pytypehintweb import decode, plan_of
 
 from func_to_web.models.file_defaults import with_references
+from func_to_web.models.read import check_read
 from func_to_web.models.return_parser import ReturnParser, parser_of
 from func_to_web.templates.page import labelled_plan, page_from_plan
 from func_to_web.templates.theme import Theme, checked_theme
@@ -28,6 +29,15 @@ def _stored_reference(where: tuple[str, ...], path: str) -> str:
         )
 
     return reference
+
+
+def _public_defaults(value: Any, references: dict[str, str]) -> Any:
+    """Replace stored paths in the portable defaults, including nested records."""
+    if isinstance(value, dict):
+        return {k: _public_defaults(v, references) for k, v in value.items()}
+    if isinstance(value, list):
+        return [_public_defaults(item, references) for item in value]
+    return references.get(value, value) if isinstance(value, str) else value
 
 
 def referenced_plan(signature: Signature) -> dict[str, Any]:
@@ -55,10 +65,12 @@ class WebFunction:
     description: str = ""
     slug: str = ""
     capture_prints: bool | None = None
+    read_path: str | None = None
     schema: Signature = field(init=False)
+    inputs: dict[str, Any] = field(init=False)
     plan: dict[str, Any] = field(init=False)
     html: str = field(init=False)
-    return_parser: ReturnParser | None = field(init=False)
+    return_parser: ReturnParser = field(init=False)
 
     def __post_init__(self) -> None:
         if not callable(self.fn):
@@ -126,17 +138,38 @@ class WebFunction:
             raise ValueError(f"slug {slug!r} is reserved")
 
         schema = signature_of(self.fn)
-        plan = labelled_plan(referenced_plan(schema), name=name,
-                             description=description)
-        html = page_from_plan(plan, name=name, description=description)
+        parser = parser_of(self.fn)
+        inputs = schema.to_dict()
+        if self.read_path is not None:
+            check_read(self.read_path, schema)
+            plan, html = {}, ""
+        else:
+            references: dict[str, str] = {}
+
+            def public_path(where: tuple[str, ...], path: str) -> str:
+                references[path] = _stored_reference(where, path)
+                return references[path]
+
+            public_plan = with_references(plan_of(schema), public_path)
+            if references:
+                inputs = _public_defaults(inputs, references)
+            plan = labelled_plan(public_plan, name=name, description=description)
+            plan["output"] = parser.document
+            html = page_from_plan(plan, name=name, description=description)
 
         object.__setattr__(self, "name", name)
         object.__setattr__(self, "description", description)
         object.__setattr__(self, "slug", slug)
         object.__setattr__(self, "schema", schema)
+        object.__setattr__(self, "inputs", inputs)
         object.__setattr__(self, "plan", plan)
         object.__setattr__(self, "html", html)
-        object.__setattr__(self, "return_parser", parser_of(self.fn))
+        object.__setattr__(self, "return_parser", parser)
+
+
+def Read(fn: Callable[..., Any], *, path: str | None = None, slug: str = "") -> WebFunction:
+    """Expose a side-effect-free function as a GET without generating a form."""
+    return WebFunction(fn, slug=slug, read_path=path if path is not None else "/" + (slug or fn.__name__))
 
 
 def signature_with_prefill(
@@ -206,6 +239,9 @@ def page_of(
     if type(web_function) is not WebFunction:
         raise TypeError("web_function must be WebFunction")
 
+    if web_function.read_path is not None:
+        raise ValueError("a Read has no form")
+
     if type(hidden) is str:
         raise TypeError("hidden must be an iterable of str, not a single str")
 
@@ -234,7 +270,7 @@ def page_of(
     )
 
     return page_from_plan(
-        referenced_plan(signature),
+        {**referenced_plan(signature), "output": web_function.return_parser.document},
         name=web_function.name,
         description=web_function.description,
         hidden=names,

@@ -17,8 +17,8 @@ EXPORTS = re.compile(r"^export (?:async )?(?:function\*? |class )(\w+)",
                      re.MULTILINE)
 
 EXPECTED_EXPORTS = {
-    "FuncToWebError", "fileReference", "outputsOf", "call", "events",
-    "callStream", "upload", "doc", "downloadUrl", "formUrl", "pageUrl",
+    "FuncToWebError", "fileReference", "call", "events",
+    "callStream", "upload", "doc", "downloadUrl", "pageUrl",
     "embed", "openModal", "listen",
 }
 
@@ -91,17 +91,15 @@ def test_the_route_call_builds_answers_on_every_slug(hosted):
 def test_the_route_call_builds_returns_the_envelope(hosted):
     response = hosted.post(f"{PREFIX}/add/invoke", json={"a": 1, "b": 2})
 
-    assert response.json() == {"result": {"type": "text", "value": "3"}}
+    assert response.json() == 3
 
 
 def test_the_arguments_the_helpers_do_not_check_the_server_refuses(hosted):
     missing = hosted.post(f"{PREFIX}/add/invoke", json={})
     unexpected = hosted.post(f"{PREFIX}/add/invoke", json={"a": 1, "z": 2})
 
-    assert missing.json() == {"error": "SchemaTypeError: missing argument(s): a"}
-    assert unexpected.json() == {
-        "error": "SchemaTypeError: unexpected argument(s): z"
-    }
+    assert missing.json() == {"error": "SchemaTypeError: missing argument(s): a", "phase": "input", "status": 422}
+    assert unexpected.json() == {"error": "SchemaTypeError: unexpected argument(s): z", "phase": "input", "status": 422}
 
 
 def test_the_route_upload_builds_accepts_a_minted_reference(hosted):
@@ -120,12 +118,12 @@ def test_the_route_upload_builds_accepts_a_minted_reference(hosted):
 
     used = hosted.post(f"{PREFIX}/count_lines/invoke", json={"source": reference})
 
-    assert used.json() == {"result": {"type": "text", "value": "3"}}
+    assert used.json() == "3"
 
 
 def test_the_url_download_url_builds_serves_the_file(hosted):
-    output = hosted.post(f"{PREFIX}/report/invoke", json={}).json()["result"]
-    fetched = hosted.get(f"{PREFIX}/returns/{output['value']}")
+    output = hosted.post(f"{PREFIX}/report/invoke", json={}).json()
+    fetched = hosted.get(f"{PREFIX}/returns/{output['reference']}")
 
     assert fetched.status_code == 200
     assert fetched.text.startswith("a,b")
@@ -143,7 +141,7 @@ def test_the_route_doc_builds_publishes_the_contract(hosted):
     response = hosted.get(f"{PREFIX}/doc")
 
     assert response.status_code == 200
-    assert "--- /add ---" in response.text
+    assert "add  POST /add/invoke" in response.text
 
 
 def test_the_helpers_do_not_change_between_requests(hosted):

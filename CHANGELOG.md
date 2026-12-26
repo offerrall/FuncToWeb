@@ -1,5 +1,19 @@
 # Changelog
 
+## 3.0.0 - 2026-12-26
+
+This is a breaking release. See the [migration guide](docs/overview.md).
+
+- Require declared return types. Compile and validate typed results through
+  PyTypeHint. Support `datetime`, typed collections and explicit JSON objects.
+- Add `Read` for GET path and query arguments alongside POST forms in `app_of`.
+- Serve a concise `/doc` and portable contracts at `/doc/{slug}`.
+- Send one raw JSON value on success. Separate stream result and error events.
+  Errors identify the input, execution or output phase.
+- Make `Table`, `Image` and `Download` explicit views. Serve PNG previews
+  through temporary file URLs. Remove implicit output detection and OpenForm.
+- Update the SDK, examples and generated pages for the new protocol.
+
 ## 2.12.0 - 2026-12-22
 
 ### Security

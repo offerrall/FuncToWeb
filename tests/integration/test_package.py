@@ -70,10 +70,9 @@ EXPECTED_CLASSIFIERS = (
     "Typing :: Typed",
 )
 
-# pytypehint is not listed on purpose: pytypehintweb requires it, so it
-# arrives with it and declaring it twice is one more place to keep in step.
 EXPECTED_RUNTIME_REQUIREMENTS = (
-    "pytypehintweb>=1.6,<2",
+    "pytypehint>=1.4,<2",
+    "pytypehintweb>=1.7,<2",
     "starlette>=0.49.3,<2",
     "uvicorn>=0.38,<1",
 )

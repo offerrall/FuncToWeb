@@ -1,52 +1,12 @@
 """Visibility paths resolve against the same plan served to the browser."""
 import json
 from dataclasses import dataclass
-from typing import Annotated
-
-import pytest
-
-from func_to_web import OpenForm, ReturnContractError
-from func_to_web.models.functions import functions_of
 
 
 @dataclass
 class Config:
     token: str
     name: str = "Demo"
-
-
-@dataclass
-class Other:
-    code: int
-
-
-def edit(config: Config, items: list[list[Config | None]], choice: Config | Other):
-    return config.token
-
-
-@pytest.mark.parametrize("path", [
-    "config", "config.token", "items", "items.*", "items.*.*", "items.*.*.token",
-    "choice.token", "choice.code",
-])
-def test_open_form_accepts_nested_visibility(path):
-    def opening() -> Annotated[dict, OpenForm(edit, hidden=(path,))]:
-        return {}
-
-    space = functions_of([opening, edit])
-    assert space.forms["opening"].hidden == (path,)
-
-
-@pytest.mark.parametrize("path", [
-    "token", "config.nope", "config.", "config..token", "config.token.extra",
-    "items.token", "items.*.token", "items.0.0.token", "items.*.*.nope",
-    "items.*.*.", "choice.nope", "choice.$value.token", "",
-])
-def test_open_form_rejects_unresolved_visibility(path):
-    def opening() -> Annotated[dict, OpenForm(edit, hidden=(path,))]:
-        return {}
-
-    with pytest.raises(ReturnContractError, match="unknown hidden field"):
-        functions_of([opening, edit])
 
 
 def test_nested_prefill_and_hidden_survive_http_opening(client_factory, plan_of_page):

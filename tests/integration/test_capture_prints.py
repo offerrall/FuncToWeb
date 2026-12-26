@@ -312,7 +312,7 @@ def test_stdout_is_restored_after_a_function_error(
 
     events = stream_of(client, sse, slug="quiet", a=1)
 
-    assert failed[-1][1] == {"error": "RuntimeError: crashed"}
+    assert failed[-1][1] == {"status": 500, "phase": "execution", "error": 'RuntimeError: crashed'}
     assert printed_text(failed) == "before the crash\n"
     assert names_of(events) == ["start", "result"]
     assert console.getvalue() == "before the crash\nafter the crash\n"

@@ -9,7 +9,6 @@ from pytypehint import Signature
 from shared import TxtFile, carries
 from func_to_web import (
     Download,
-    OpenForm,
     ReturnContractError,
     SchemaValueError,
     WebFunction,
@@ -67,12 +66,8 @@ def __dunder__(a: int = 1) -> int:
     return a
 
 
-def make_report(a: int = 1) -> Annotated[str, Download("report.txt")]:
-    return "report.txt"
-
-
-def open_add(a: int = 1) -> Annotated[dict, OpenForm(add)]:
-    return {"a": a}
+def make_report(a: int = 1) -> Annotated[bytes, Download("report.txt")]:
+    return b"report"
 
 
 def unsupported_parameter(a: complex) -> int:
@@ -183,7 +178,7 @@ def test_a_sync_function_is_served(client_factory):
     response = client.post("/add/invoke", json={"a": 1, "b": 2})
 
     assert response.status_code == 200
-    assert response.json() == {"result": {"type": "text", "value": "3"}}
+    assert response.json() == 3
 
 
 def test_an_async_function_builds():
@@ -199,7 +194,7 @@ def test_an_async_function_is_awaited_when_served(client_factory):
     response = client.post("/add_async/invoke", json={"a": 1, "b": 2})
 
     assert response.status_code == 200
-    assert response.json() == {"result": {"type": "text", "value": "3"}}
+    assert response.json() == 3
 
 
 def test_capture_prints_defaults_to_none():
@@ -269,24 +264,15 @@ def test_the_metadata_does_not_reach_the_core_schema():
     assert web_function.schema.doc == "Add two numbers."
 
 
-def test_return_parser_is_none_without_marks():
-    assert WebFunction(add).return_parser is None
+def test_return_parser_defaults_to_json():
+    assert WebFunction(add).return_parser.view == "json"
 
 
 def test_return_parser_is_built_for_a_download():
     parser = WebFunction(make_report).return_parser
 
     assert parser is not None
-    assert parser.form is None
-    assert parser.root is not None
-
-
-def test_return_parser_is_built_for_an_open_form():
-    parser = WebFunction(open_add).return_parser
-
-    assert parser is not None
-    assert parser.root is None
-    assert parser.form == OpenForm(add)
+    assert parser.view == "download"
 
 
 @pytest.mark.parametrize(
@@ -513,7 +499,7 @@ def test_a_parameter_the_core_cannot_represent_is_rejected():
 def test_a_return_that_breaks_its_contract_is_rejected():
     with pytest.raises(
         ReturnContractError,
-        match="^a Download supports Path, str or bytes, not int$",
+        match="^broken_return: Download requires",
     ):
         WebFunction(broken_return)
 

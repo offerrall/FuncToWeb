@@ -5,7 +5,7 @@ import { installDocument, makeElement, messaging, walk } from "./dom.mjs";
 import { dyingStream, installFetch } from "./browser.mjs";
 import {
     FuncToWebError, call, callStream, doc, downloadUrl, embed, events,
-    fileReference, formUrl, listen, openModal, outputsOf, pageUrl, upload,
+    fileReference, listen, openModal, pageUrl, upload,
 } from "../../src/func_to_web/static/sdk.js";
 
 const FUNCTION = "/tools/add";
@@ -104,31 +104,11 @@ test("a url that is not a string is refused", async () => {
 });
 
 
-test("call resolves to the outputs of the envelope", async () => {
-    recorded(() => answer(200, TEXT));
-
-    assert.deepEqual(await call(FUNCTION, { a: 1 }),
-                     [{ type: "text", value: "3" }]);
-});
-
-
-test("a single output is still a list", async () => {
-    recorded(() => answer(200, TEXT));
-
-    const outputs = await call(FUNCTION, { a: 1 });
-
-    assert.equal(Array.isArray(outputs), true);
-    assert.equal(outputs.length, 1);
-});
-
-
-test("a list of outputs keeps its order", async () => {
-    recorded(() => answer(200, {
-        result: [{ type: "text", value: "a" }, { type: "text", value: "b" }],
-    }));
-
-    assert.deepEqual((await call(FUNCTION, { a: 1 })).map((o) => o.value),
-                     ["a", "b"]);
+test("call preserves raw JSON, including business keys and null", async () => {
+    for (const value of [null, 0, false, "x", [], [1, 3], { error: "data", result: 3 }]) {
+        recorded(() => answer(200, value));
+        assert.deepEqual(await call(FUNCTION), value);
+    }
 });
 
 
@@ -215,19 +195,7 @@ test("an answer that is not json is refused", async () => {
 
     const error = await refused(() => call(FUNCTION, { a: 1 }));
 
-    assert.match(error.message, /is not an envelope \(HTTP 502\)/);
-});
-
-
-test("an answer of the wrong shape is refused whatever its status", async () => {
-    recorded(() => answer(200, { status: "ok" }));
-
-    const error = await refused(() => call(FUNCTION, { a: 1 }));
-
-    assert.equal(error instanceof FuncToWebError, true);
-    assert.match(error.message, /is not an envelope \(HTTP 200\)/);
-    assert.equal(error.status, 200);
-    assert.deepEqual(error.envelope, { status: "ok" });
+    assert.match(error.message, /Invalid JSON response/);
 });
 
 
@@ -385,7 +353,7 @@ test("callStream reads the three events", async () => {
         'event: start\ndata: {}\n\n',
         'event: print\ndata: {"text": "one\\n"}\n\n',
         'event: print\ndata: {"text": "two\\n"}\n\n',
-        'event: result\ndata: {"result": {"type": "text", "value": "3"}}\n\n',
+        'event: result\ndata: 3\n\n',
     ]));
 
     const printed = [];
@@ -400,7 +368,7 @@ test("callStream reads the three events", async () => {
     assert.equal(calls[0].options.headers.Accept, "text/event-stream");
     assert.equal(started, 1);
     assert.deepEqual(printed, ["one\n", "two\n"]);
-    assert.deepEqual(outputs, [{ type: "text", value: "3" }]);
+    assert.deepEqual(outputs, 3);
 });
 
 
@@ -408,7 +376,7 @@ test("an event split across chunks is still one event", async () => {
     recorded(() => streaming([
         'event: start\ndata: {}\n\nevent: pr',
         'int\ndata: {"text": "hi\\n"}',
-        '\n\nevent: result\ndata: {"result": {"type": "text", "value": "3"}}\n\n',
+        '\n\nevent: result\ndata: 3\n\n',
     ]));
 
     const printed = [];
@@ -421,24 +389,24 @@ test("an event split across chunks is still one event", async () => {
 
 test("carriage returns of the stream are normalized", async () => {
     recorded(() => streaming([
-        'event: result\r\ndata: {"result": {"type": "text", "value": "3"}}\r\n\r\n',
+        'event: result\r\ndata: 3\r\n\r\n',
     ]));
 
     assert.deepEqual(await callStream(FUNCTION, { a: 1 }),
-                     [{ type: "text", value: "3" }]);
+                     3);
 });
 
 
 test("a stream that fails carries the error of its result event", async () => {
     recorded(() => streaming([
         'event: start\ndata: {}\n\n',
-        'event: result\ndata: {"error": "RuntimeError: boom"}\n\n',
+        'event: error\ndata: {"error": "RuntimeError: boom", "status": 500}\n\n',
     ]));
 
     const error = await refused(() => callStream(FUNCTION, { a: 1 }));
 
     assert.equal(error.message, "RuntimeError: boom");
-    assert.equal(error.status, 200);
+    assert.equal(error.status, 500);
 });
 
 
@@ -462,7 +430,7 @@ test("events yields every event with its name", async () => {
     recorded(() => streaming([
         'event: start\ndata: {}\n\n',
         'event: print\ndata: {"text": "hi"}\n\n',
-        'event: result\ndata: {"result": {"type": "text", "value": "3"}}\n\n',
+        'event: result\ndata: 3\n\n',
     ]));
 
     const seen = [];
@@ -699,32 +667,7 @@ test("downloadUrl escapes the reference", () => {
 });
 
 
-test("formUrl resolves the relative href of a form output", () => {
-    assert.equal(formUrl(SPACE, { href: "../add/?prefill=%7B%7D" }),
-                 "/tools/add/?prefill=%7B%7D");
-});
 
-
-test("formUrl leaves an href that is not relative alone", () => {
-    assert.equal(formUrl(SPACE, { href: "http://other/add/" }),
-                 "http://other/add/");
-});
-
-
-test("outputsOf refuses an envelope that carries both keys", () => {
-    assert.throws(() => outputsOf({ result: 1, error: "x" }), FuncToWebError);
-});
-
-
-test("outputsOf refuses an envelope that carries neither", () => {
-    assert.throws(() => outputsOf({}), FuncToWebError);
-});
-
-
-test("outputsOf refuses something that is not an object", () => {
-    assert.throws(() => outputsOf([1, 2]), FuncToWebError);
-    assert.throws(() => outputsOf(null), FuncToWebError);
-});
 
 
 test("embed puts the page of a function inside the element", () => {
@@ -1030,7 +973,7 @@ test("closing a modal twice notifies once", () => {
 
 const PENDING = Symbol("pending");
 
-const OUTPUTS = [{ type: "text", value: "3" }];
+const OUTPUTS = 3;
 
 const OTHER = [{ type: "text", value: "7" }];
 
@@ -1072,7 +1015,7 @@ test("listen ignores a message coming from another frame", () => {
 
     listen(frame, { onResult: (outputs) => seen.push(outputs) });
 
-    bus.send({ name: "someone else" }, message("result", { outputs: OUTPUTS }));
+    bus.send({ name: "someone else" }, message("result", { result: OUTPUTS }));
 
     assert.deepEqual(seen, []);
 });
@@ -1087,7 +1030,7 @@ test("listen ignores a message while the frame has no window", () => {
 
     listen(frame, { onResult: (outputs) => seen.push(outputs) });
 
-    bus.send(undefined, message("result", { outputs: OUTPUTS }));
+    bus.send(undefined, message("result", { result: OUTPUTS }));
 
     assert.deepEqual(seen, []);
 });
@@ -1106,7 +1049,6 @@ test("listen ignores everything foreign to the protocol", () => {
         onReady: () => seen.push("ready"),
         onResult: (outputs) => seen.push(outputs),
         onError: (text) => seen.push(text),
-        onNavigate: (href) => seen.push(href),
         onBusy: (busy) => seen.push(busy),
     });
 
@@ -1114,14 +1056,13 @@ test("listen ignores everything foreign to the protocol", () => {
         null,
         "a string",
         42,
-        { kind: "result", outputs: OUTPUTS },
-        { v: 2, kind: "result", outputs: OUTPUTS },
-        { v: "1", kind: "result", outputs: OUTPUTS },
-        { v: 1, outputs: OUTPUTS },
+        { kind: "result", result: OUTPUTS },
+        { v: 2, kind: "result", result: OUTPUTS },
+        { v: "1", kind: "result", result: OUTPUTS },
+        { v: 1, result: OUTPUTS },
         { v: 1, kind: 7 },
         { v: 1, kind: "whatever" },
         { v: 1, kind: "result" },
-        { v: 1, kind: "result", outputs: "not an array" },
         { v: 1, kind: "busy" },
         { v: 1, kind: "busy", busy: "yes" },
     ];
@@ -1129,7 +1070,7 @@ test("listen ignores everything foreign to the protocol", () => {
     for (const data of foreign) bus.send(frame.contentWindow, data);
 
     assert.deepEqual(seen, []);
-    assert.deepEqual(channel.cache, { ready: false, results: null, error: null });
+    assert.deepEqual(channel.cache, { ready: false, completed: false, result: null, error: null });
 });
 
 
@@ -1144,12 +1085,12 @@ test("listen caches the last result and the last error", () => {
     const channel = listen(frame);
 
     bus.send(frame.contentWindow, message("ready"));
-    bus.send(frame.contentWindow, message("result", { outputs: OUTPUTS }));
-    bus.send(frame.contentWindow, message("result", { outputs: OTHER }));
+    bus.send(frame.contentWindow, message("result", { result: OUTPUTS }));
+    bus.send(frame.contentWindow, message("result", { result: OTHER }));
     bus.send(frame.contentWindow, message("error", { message: "boom" }));
 
     assert.equal(channel.cache.ready, true);
-    assert.deepEqual(channel.cache.results, OTHER);
+    assert.deepEqual(channel.cache.result, OTHER);
     assert.equal(channel.cache.error, "boom");
 });
 
@@ -1167,13 +1108,12 @@ test("listen reports every kind to its handler", () => {
         onReady: () => seen.push(["ready"]),
         onResult: (outputs) => seen.push(["result", outputs]),
         onError: (text) => seen.push(["error", text]),
-        onNavigate: (href) => seen.push(["navigate", href]),
         onBusy: (busy) => seen.push(["busy", busy]),
     });
 
     bus.send(frame.contentWindow, message("ready"));
     bus.send(frame.contentWindow, message("busy", { busy: true }));
-    bus.send(frame.contentWindow, message("result", { outputs: OUTPUTS }));
+    bus.send(frame.contentWindow, message("result", { result: OUTPUTS }));
     bus.send(frame.contentWindow, message("error", { message: "boom" }));
     bus.send(frame.contentWindow, message("busy", { busy: false }));
     bus.send(frame.contentWindow, message("navigate", { href: "../edit_task/" }));
@@ -1184,7 +1124,6 @@ test("listen reports every kind to its handler", () => {
         ["result", OUTPUTS],
         ["error", "boom"],
         ["busy", false],
-        ["navigate", "../edit_task/"],
     ]);
 });
 
@@ -1200,9 +1139,9 @@ test("listen works with no handlers at all", () => {
     const channel = listen(frame);
 
     bus.send(frame.contentWindow, message("navigate", { href: "../x/" }));
-    bus.send(frame.contentWindow, message("result", { outputs: OUTPUTS }));
+    bus.send(frame.contentWindow, message("result", { result: OUTPUTS }));
 
-    assert.deepEqual(channel.cache.results, OUTPUTS);
+    assert.deepEqual(channel.cache.result, OUTPUTS);
 });
 
 
@@ -1223,10 +1162,10 @@ test("stop leaves the channel deaf", () => {
 
     assert.equal(bus.count(), 0);
 
-    bus.send(frame.contentWindow, message("result", { outputs: OUTPUTS }));
+    bus.send(frame.contentWindow, message("result", { result: OUTPUTS }));
 
     assert.deepEqual(seen, []);
-    assert.equal(channel.cache.results, null);
+    assert.equal(channel.cache.result, null);
 });
 
 
@@ -1245,19 +1184,19 @@ test("closed resolves with nothing completed when the modal never ran", async ()
 
     modal.close();
 
-    assert.deepEqual(await modal.closed, { completed: false, results: null });
+    assert.deepEqual(await modal.closed, { completed: false, result: null });
 });
 
 
 test("closed carries the last of two results", async () => {
     const { bus, modal } = opened();
 
-    announce(bus, modal, message("result", { outputs: OUTPUTS }));
-    announce(bus, modal, message("result", { outputs: OTHER }));
+    announce(bus, modal, message("result", { result: OUTPUTS }));
+    announce(bus, modal, message("result", { result: OTHER }));
 
     modal.close();
 
-    assert.deepEqual(await modal.closed, { completed: true, results: OTHER });
+    assert.deepEqual(await modal.closed, { completed: true, result: OTHER });
 });
 
 
@@ -1268,24 +1207,24 @@ test("an error alone does not make the session completed", async () => {
 
     modal.close();
 
-    assert.deepEqual(await modal.closed, { completed: false, results: null });
+    assert.deepEqual(await modal.closed, { completed: false, result: null });
 });
 
 
 test("closeOnResult closes the modal on the first result", async () => {
     const { document, bus, modal } = opened({ closeOnResult: true });
 
-    announce(bus, modal, message("result", { outputs: OUTPUTS }));
+    announce(bus, modal, message("result", { result: OUTPUTS }));
 
     assert.deepEqual(document.body.children, []);
-    assert.deepEqual(await modal.closed, { completed: true, results: OUTPUTS });
+    assert.deepEqual(await modal.closed, { completed: true, result: OUTPUTS });
 });
 
 
 test("a result leaves the modal open by default", async () => {
     const { document, bus, modal } = opened();
 
-    announce(bus, modal, message("result", { outputs: OUTPUTS }));
+    announce(bus, modal, message("result", { result: OUTPUTS }));
 
     assert.deepEqual(document.body.children, [modal.element]);
     assert.equal(await state(modal.closed), PENDING);
@@ -1299,7 +1238,7 @@ test("the modal reports the result and the error to its own handlers", () => {
         onError: (text) => seen.push(["error", text]),
     });
 
-    announce(bus, modal, message("result", { outputs: OUTPUTS }));
+    announce(bus, modal, message("result", { result: OUTPUTS }));
     announce(bus, modal, message("error", { message: "boom" }));
 
     assert.deepEqual(seen, [["result", OUTPUTS], ["error", "boom"]]);
@@ -1324,10 +1263,10 @@ test("the modal reports busy to its own handler and stays open", async () => {
 test("escape resolves closed as any other way out", async () => {
     const { document, bus, modal } = opened();
 
-    announce(bus, modal, message("result", { outputs: OUTPUTS }));
+    announce(bus, modal, message("result", { result: OUTPUTS }));
     document.dispatch("keydown", { key: "Escape" });
 
-    assert.deepEqual(await modal.closed, { completed: true, results: OUTPUTS });
+    assert.deepEqual(await modal.closed, { completed: true, result: OUTPUTS });
 });
 
 
@@ -1337,7 +1276,7 @@ test("the close button resolves closed", async () => {
 
     button.click();
 
-    assert.deepEqual(await modal.closed, { completed: false, results: null });
+    assert.deepEqual(await modal.closed, { completed: false, result: null });
 });
 
 
@@ -1346,7 +1285,7 @@ test("a click on the backdrop resolves closed", async () => {
 
     modal.element.dispatch("click", { target: modal.element });
 
-    assert.deepEqual(await modal.closed, { completed: false, results: null });
+    assert.deepEqual(await modal.closed, { completed: false, result: null });
 });
 
 
@@ -1362,7 +1301,7 @@ test("closed resolves exactly once when the close fires twice", async () => {
     await modal.closed;
     await Promise.resolve();
 
-    assert.deepEqual(settled, [{ completed: false, results: null }]);
+    assert.deepEqual(settled, [{ completed: false, result: null }]);
 });
 
 
@@ -1373,9 +1312,9 @@ test("a modal stops listening once it is closed", async () => {
 
     assert.equal(bus.count(), 0);
 
-    announce(bus, modal, message("result", { outputs: OUTPUTS }));
+    announce(bus, modal, message("result", { result: OUTPUTS }));
 
-    assert.deepEqual(await modal.closed, { completed: false, results: null });
+    assert.deepEqual(await modal.closed, { completed: false, result: null });
 });
 
 
@@ -1391,7 +1330,7 @@ test("a url that will not load still returns a usable handle", async () => {
 
     modal.close();
 
-    assert.deepEqual(await modal.closed, { completed: false, results: null });
+    assert.deepEqual(await modal.closed, { completed: false, result: null });
 });
 
 
@@ -1404,20 +1343,12 @@ test("a modal closed before its frame loads resolves anyway", async () => {
 
     modal.close();
 
-    assert.deepEqual(await modal.closed, { completed: false, results: null });
+    assert.deepEqual(await modal.closed, { completed: false, result: null });
 });
 
 
-test("navigate does not count as a result", async () => {
-    const seen = [];
+test("null counts as a completed modal result", async () => {
     const { bus, modal } = opened({ closeOnResult: true });
-
-    listen(modal.iframe, { onNavigate: (href) => seen.push(href) });
-
-    announce(bus, modal, message("navigate", { href: "../edit_task/?prefill=1" }));
-
-    modal.close();
-
-    assert.deepEqual(seen, ["../edit_task/?prefill=1"]);
-    assert.deepEqual(await modal.closed, { completed: false, results: null });
+    announce(bus, modal, message("result", { result: null }));
+    assert.deepEqual(await modal.closed, { completed: true, result: null });
 });

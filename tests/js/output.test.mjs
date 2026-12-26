@@ -23,7 +23,7 @@ let fetches = installFetch(async () => ({
 
 const {
     renderText, renderError, renderRunning, renderStdout, renderTable,
-    renderDownload, renderForm, renderImage,
+    renderDownload, renderImage,
 } = await import("../../src/func_to_web/static/output.js");
 
 test.beforeEach(() => {
@@ -510,7 +510,7 @@ test("renderTable download button does not swap to a confirmation icon",
 
 test("renderDownload builds a relative href under ../returns", () => {
     const element = renderDownload({
-        type: "download", value: "abc123", filename: "report.pdf",
+        type: "download", url: "../returns/abc123", filename: "report.pdf",
     });
 
     assert.deepEqual(classes(element), ["ftw-output", "ftw-output-download"]);
@@ -522,27 +522,9 @@ test("renderDownload builds a relative href under ../returns", () => {
     assert.equal(link.download, "report.pdf");
 });
 
-test("renderDownload percent encodes the reference", () => {
-    const element = renderDownload({
-        type: "download", value: "a/b c?d#e&f", filename: "x.txt",
-    });
-
-    assert.equal(only(element, ".ftw-download").href,
-                 "../returns/a%2Fb%20c%3Fd%23e%26f");
-});
-
-test("renderDownload never lets a reference escape the returns path", () => {
-    const element = renderDownload({
-        type: "download", value: "../../etc/passwd", filename: "x.txt",
-    });
-
-    assert.equal(only(element, ".ftw-download").href,
-                 "../returns/..%2F..%2Fetc%2Fpasswd");
-});
-
 test("renderDownload shows the filename as text", () => {
     const element = renderDownload({
-        type: "download", value: "ref", filename: XSS,
+        type: "download", url: "ref", filename: XSS,
     });
 
     const name = only(element, ".ftw-download").children[1];
@@ -554,7 +536,7 @@ test("renderDownload shows the filename as text", () => {
 
 test("renderDownload puts a download icon before the filename", () => {
     const element = renderDownload({
-        type: "download", value: "ref", filename: "x.txt",
+        type: "download", url: "ref", filename: "x.txt",
     });
 
     const icon = only(element, ".ftw-download").children[0];
@@ -562,34 +544,8 @@ test("renderDownload puts a download icon before the filename", () => {
     assert.ok(icon.classes().has("ftw-icon-download"));
 });
 
-test("renderForm uses the href exactly as given", () => {
-    const element = renderForm({ type: "form", href: "../step-two?a=1&b=2" });
-
-    assert.deepEqual(classes(element), ["ftw-output", "ftw-output-form"]);
-
-    const link = only(element, ".ftw-download");
-
-    assert.equal(link.tagName, "A");
-    assert.equal(link.href, "../step-two?a=1&b=2");
-});
-
-test("renderForm does not encode or rewrite the href", () => {
-    const href = "../other/form?value=a%20b&next=/x";
-    const element = renderForm({ type: "form", href });
-
-    assert.equal(only(element, ".ftw-download").href, href);
-});
-
-test("renderForm shows a waiting label and a clock icon", () => {
-    const element = renderForm({ type: "form", href: "../next" });
-    const link = only(element, ".ftw-download");
-
-    assert.ok(link.children[0].classes().has("ftw-icon-clock"));
-    assert.equal(link.children[1].textContent, "Opening the form…");
-});
-
 test("renderImage sets the source and an empty alt", () => {
-    const element = renderImage({ type: "image", value: "data:image/png;base64,AA" });
+    const element = renderImage({ type: "image", url: "data:image/png;base64,AA" });
 
     assert.deepEqual(classes(element), ["ftw-output", "ftw-output-image"]);
 
@@ -601,13 +557,13 @@ test("renderImage sets the source and an empty alt", () => {
 });
 
 test("renderImage offers a copy and a download action", () => {
-    const element = renderImage({ type: "image", value: "img.png" });
+    const element = renderImage({ type: "image", url: "img.png" });
 
     assert.equal(find(element, ".ftw-action").length, 2);
 });
 
 test("renderImage copies the image through the clipboard api", async () => {
-    const element = renderImage({ type: "image", value: "img.png" });
+    const element = renderImage({ type: "image", url: "img.png" });
 
     await find(element, ".ftw-action")[0].click();
 
@@ -617,7 +573,7 @@ test("renderImage copies the image through the clipboard api", async () => {
 });
 
 test("renderImage downloads the source under a png filename", async () => {
-    const element = renderImage({ type: "image", value: "img.png" });
+    const element = renderImage({ type: "image", url: "img.png" });
     const button = find(element, ".ftw-action")[1];
 
     await button.click();
@@ -637,9 +593,8 @@ test("every icon is an aria hidden span with a ftw-icon class", () => {
         renderRunning(),
         renderStdout().element,
         renderTable(table()),
-        renderDownload({ type: "download", value: "r", filename: "f" }),
-        renderForm({ type: "form", href: "../n" }),
-        renderImage({ type: "image", value: "i.png" }),
+        renderDownload({ type: "download", url: "r", filename: "f" }),
+        renderImage({ type: "image", url: "i.png" }),
     ];
 
     let seen = 0;
@@ -666,9 +621,8 @@ test("no renderer builds an svg at runtime", () => {
         renderRunning(),
         renderStdout().element,
         renderTable(table()),
-        renderDownload({ type: "download", value: "r", filename: "f" }),
-        renderForm({ type: "form", href: "../n" }),
-        renderImage({ type: "image", value: "i.png" }),
+        renderDownload({ type: "download", url: "r", filename: "f" }),
+        renderImage({ type: "image", url: "i.png" }),
     ];
 
     assert.deepEqual(document.namespaced, []);
@@ -687,9 +641,8 @@ test("every card is a div carrying the shared ftw-output class", () => {
         renderRunning(),
         renderStdout().element,
         renderTable(table()),
-        renderDownload({ type: "download", value: "r", filename: "f" }),
-        renderForm({ type: "form", href: "../n" }),
-        renderImage({ type: "image", value: "i.png" }),
+        renderDownload({ type: "download", url: "r", filename: "f" }),
+        renderImage({ type: "image", url: "i.png" }),
     ];
 
     for (const card of cards) {

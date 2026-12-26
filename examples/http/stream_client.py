@@ -17,7 +17,7 @@ BASE = "http://127.0.0.1:8000"
 PREFIX = ""
 
 
-def events(slug: str, payload: dict) -> Iterator[tuple[str, dict]]:
+def events(slug: str, payload: dict) -> Iterator[tuple[str, object]]:
     """Yield every (name, data) event sent by {slug}/invoke-stream."""
     request = Request(
         f"{BASE}{PREFIX}/{slug}/invoke-stream",
@@ -42,11 +42,11 @@ def events(slug: str, payload: dict) -> Iterator[tuple[str, dict]]:
 
 
 def main() -> None:
-    """Show what the function prints, then its final envelope."""
+    """Show what the function prints, then its final value."""
     for name, data in events("countdown", {"steps": 3}):
         if name == "print":
             print(data["text"], end="", flush=True)
-        elif name == "result":
+        elif name in ("result", "error"):
             print(json.dumps(data, ensure_ascii=False))
 
 

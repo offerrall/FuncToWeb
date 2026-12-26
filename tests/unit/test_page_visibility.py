@@ -39,7 +39,7 @@ def test_visibility_rejects_non_boolean_options(option, client_factory):
         page_of(WebFunction(greeting), **{option: "true"})
     response = client_factory(greeting).get("/greeting/", params={option: "maybe"})
     assert response.status_code == 422
-    assert response.json()["detail"] == f"{option} must be a boolean"
+    assert response.json()["error"] == f"{option} must be a boolean"
 
 
 def test_visibility_combines_with_other_opening_options(client_factory, plan_of_page):

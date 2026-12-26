@@ -22,6 +22,9 @@ def index_of(space: WebFunctions, prefix: str, theme: Theme = "system") -> str:
         description = (f"<span>{escape(web_function.description)}</span>"
                        if web_function.description else "")
 
+        if web_function.read_path is not None:
+            items.append(f'<a href="{prefix}/doc/{slug}"><strong>GET {label}</strong>{description}</a>')
+            continue
         items.append(f'<a href="#{slug}" data-slug="{slug}">'
                      f"<strong>{label}</strong>{description}</a>")
 
