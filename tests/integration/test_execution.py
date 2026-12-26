@@ -262,7 +262,7 @@ def test_output_parser_failure_answers_500(pipeline):
     response = pipeline.post("/looping/invoke", json={})
 
     assert response.status_code == 500
-    assert error_of(response) == "ReturnContractError: maximum recursion depth exceeded"
+    assert error_of(response) == "ReturnContractError: result.cycle: circular reference"
 
 
 def test_wrong_dict_answers_500(pipeline):

@@ -40,17 +40,24 @@ class Table:
     """Show a sequence of typed rows as a table in the generated page."""
 
 
-def _json(value: Any, path: str = "result") -> None:
+def _json(value: Any, path: str = "result", active: set[int] | None = None) -> None:
     """Check JSON without the implicit key, tuple and numeric conversions of json.dumps."""
-    if type(value) is dict:
-        for key, child in value.items():
-            if type(key) is not str:
-                raise ReturnContractError(f"{path}: expected string keys")
-            key.encode()
-            _json(child, f"{path}.{key}")
-    elif type(value) is list:
-        for index, item in enumerate(value):
-            _json(item, f"{path}[{index}]")
+    if type(value) in (dict, list):
+        if active is None:
+            active = set()
+        if id(value) in active:
+            raise ReturnContractError(f"{path}: circular reference")
+        active.add(id(value))
+        if type(value) is dict:
+            for key, child in value.items():
+                if type(key) is not str:
+                    raise ReturnContractError(f"{path}: expected string keys")
+                key.encode()
+                _json(child, f"{path}.{key}", active)
+        else:
+            for index, item in enumerate(value):
+                _json(item, f"{path}[{index}]", active)
+        active.remove(id(value))
     elif type(value) is str:
         value.encode()
     elif type(value) is float and not math.isfinite(value):

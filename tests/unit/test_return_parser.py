@@ -107,3 +107,12 @@ def test_each_file_keeps_its_name_and_bytes(tmp_path, returns_dir):
     assert files[0]["url"].startswith("/tools/returns/")
     assert "%23" in files[0]["url"]
     assert (returns_dir / files[0]["reference"]).read_bytes() == b"report"
+
+
+def test_shared_children_are_valid_but_cycles_identify_their_path():
+    value = {"items": []}
+    p = parser(list[dict])
+    assert p.encode([value, value]) == [{"items": []}, {"items": []}]
+    value["items"].append(value)
+    with pytest.raises(ReturnContractError, match=r"result\[0\]\.items\[0\]: circular reference"):
+        p.encode([value])
