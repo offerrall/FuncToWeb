@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.0.1 - 2026-12-26
+
+- Preserve the status, detail and headers of Starlette HTTP errors (400–599)
+  raised by reads and actions. Open streams report the status and detail
+  in their terminal error event.
+
 ## 3.0.0 - 2026-12-26
 
 This is a breaking release. See the [migration guide](docs/overview.md).

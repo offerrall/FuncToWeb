@@ -3,9 +3,7 @@
 Expose typed Python functions as forms and HTTP endpoints. One signature defines
 the arguments, the result, the generated UI and the machine-readable contract.
 
-```bash
-python -m pip install func-to-web
-```
+Install with `python -m pip install func-to-web`.
 
 ```python
 from dataclasses import dataclass
@@ -38,18 +36,16 @@ Save as `workshop.py` and run `python -m uvicorn workshop:app`. Open
 `[{"name":"birch","units":12}]`. Register `inventory` as an ordinary function to
 give it a form with a table. `Read` is for side-effect-free operations.
 
-- `GET /doc` lists the available operations. `GET /doc/inventory` provides the
-  full contract including the row type and presentation.
-- `POST /total/invoke` with `{"units":3,"price":2.5}` returns `7.5`.
-- `POST /total/invoke-stream` emits progress and a terminal `result` or `error`.
-- Missing or unsupported return types fail at registration. Use `-> None`
-  for a function that completes without a value.
+The full documentation is at https://offerrall.github.io/func-to-web/.
 
-**Upgrading from 2.x** requires client changes. Read the
-[migration guide](docs/overview.md) before updating a deployed application.
-Secure the host application before exposing any endpoint.
+## Documentation
 
-[Getting started](docs/getting-started.md) · [Types](docs/types.md) ·
-[Outputs](docs/outputs.md) · [HTTP](docs/http.md) · [Browser SDK](docs/sdk.md) ·
-[Files](docs/files.md) · [Prefill](docs/prefill.md) · [Limits](docs/security.md) ·
-[Examples](examples/) · [Changelog](CHANGELOG.md)
+- [Overview](https://offerrall.github.io/func-to-web/)
+- [Getting started](https://offerrall.github.io/func-to-web/getting-started/)
+- [Types and validation](https://offerrall.github.io/func-to-web/types/)
+- [Results](https://offerrall.github.io/func-to-web/outputs/)
+- [HTTP API](https://offerrall.github.io/func-to-web/http/)
+- [Browser SDK](https://offerrall.github.io/func-to-web/sdk/)
+- [Files](https://offerrall.github.io/func-to-web/files/)
+- [Prefill](https://offerrall.github.io/func-to-web/prefill/)
+- [Security and limits](https://offerrall.github.io/func-to-web/security/)

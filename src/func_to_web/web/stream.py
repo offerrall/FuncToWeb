@@ -6,7 +6,7 @@ from typing import Any
 from starlette.responses import StreamingResponse
 
 from func_to_web.models.function import WebFunction
-from func_to_web.web.execution import execute
+from func_to_web.web.execution import Execution, execute
 from func_to_web.web.print_capture import PrintCapture
 
 POLL_SECONDS: float = 0.05
@@ -48,7 +48,7 @@ async def _events(
 ) -> AsyncIterator[str]:
     capture = PrintCapture() if capture_prints else None
     done = asyncio.Event()
-    holder: dict[str, tuple[Any, int]] = {}
+    holder: dict[str, Execution] = {}
 
     async def run() -> None:
         try:
@@ -76,10 +76,10 @@ async def _events(
     if printed is not None:
         yield _event("print", printed)
 
-    envelope, status = holder.get(
+    envelope, status, _ = holder.get(
         "response",
         ({"error": "RuntimeError: the execution produced no result",
-          "phase": "execution", "status": 500}, 500),
+          "phase": "execution", "status": 500}, 500, None),
     )
 
     yield _event("result" if status == 200 else "error", envelope)

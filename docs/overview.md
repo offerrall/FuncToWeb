@@ -1,4 +1,15 @@
-# Migrating to 3.0
+# Overview
+
+- `GET /doc` lists the available operations. `GET /doc/inventory` provides the
+  full contract including the row type and presentation.
+- `POST /total/invoke` with `{"units":3,"price":2.5}` returns `7.5`.
+- `POST /total/invoke-stream` emits progress and a terminal `result` or `error`.
+- Missing or unsupported return types fail at registration. Use `-> None`
+  for a function that completes without a value.
+
+Secure the host application before exposing any endpoint.
+
+## Migrating to 3.0
 
 Upgrade the Python server and its clients together. Keep deployments that
 expect the previous wire format on `func-to-web<3` until ready. Refresh cached

@@ -2,6 +2,7 @@ from datetime import date, datetime
 from typing import Annotated
 
 import pytest
+from starlette.exceptions import HTTPException
 
 from func_to_web import Download, FileHint, Min, Read, app_of, page_of
 
@@ -84,6 +85,36 @@ def test_post_get_stream_and_contract_use_the_same_datetime(client_factory, sse)
     assert client.get("/read", params=body).json() == body["value"]
     assert client.post("/stamp/invoke", json=body).json() == body["value"]
     assert sse(client.post("/stamp/invoke-stream", json=body).text)[-1] == ("result", body["value"])
+
+
+def test_http_errors_from_reads_actions_and_streams(client_factory, sse):
+    def lookup() -> str:
+        raise HTTPException(404, "Program not found")
+
+    async def save() -> None:
+        raise HTTPException(503, "Busy", headers={"Retry-After": "30"})
+
+    client = client_factory([Read(lookup), save])
+    get = client.get("/lookup")
+    assert get.status_code == 404
+    assert get.json() == {"error": "Program not found", "phase": "execution", "status": 404}
+    post = client.post("/save/invoke", json={})
+    assert post.status_code == 503
+    assert post.headers["retry-after"] == "30"
+    assert post.json() == {"error": "Busy", "phase": "execution", "status": 503}
+    stream = client.post("/save/invoke-stream", json={})
+    assert stream.status_code == 200
+    assert sse(stream.text)[-1] == ("error", post.json())
+
+
+@pytest.mark.parametrize("status", [200, 307, 600])
+def test_raised_exceptions_cannot_signal_success_or_redirect(client_factory, status):
+    def fail() -> None:
+        raise HTTPException(status, "Invalid")
+
+    response = client_factory(fail).post("/fail/invoke", json={})
+    assert response.status_code == 500
+    assert response.json()["status"] == 500
 
 
 def test_an_error_shaped_object_is_ordinary_data(client_factory, sse):

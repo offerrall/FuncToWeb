@@ -1,14 +1,18 @@
 import asyncio
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from inspect import iscoroutinefunction
 from typing import Any
 
 from pytypehintweb import decode
+from starlette.exceptions import HTTPException
 
 from func_to_web.models.function import WebFunction
 from func_to_web.web.messages import without_storage_paths
 from func_to_web.web.print_capture import PrintCapture
 from func_to_web.web.upload import checked_size, stored_file
+
+
+Execution = tuple[Any, int, Mapping[str, str] | None]
 
 
 async def execute(
@@ -17,7 +21,7 @@ async def execute(
     *,
     capture: PrintCapture | None = None,
     prefix: str = "",
-) -> tuple[Any, int]:
+) -> Execution:
     phase = "input"
     try:
         values = decode(web_function.schema, data, file_resolver=stored_file, file_check=checked_size)
@@ -25,12 +29,18 @@ async def execute(
         phase = "execution"
         value = await _call(web_function.fn, kwargs, capture)
         phase = "output"
-        return web_function.return_parser.encode(value, prefix), 200
+        return web_function.return_parser.encode(value, prefix), 200, None
     except Exception as error:
-        status = 422 if phase == "input" else 500
-        message = without_storage_paths(f"{type(error).__name__}: {error}")
-        message = message.encode(errors="backslashreplace").decode()
-        return {"error": message, "phase": phase, "status": status}, status
+        headers = None
+        if phase == "execution" and isinstance(error, HTTPException) and 400 <= error.status_code < 600:
+            status = error.status_code
+            headers = error.headers
+            message = str(error.detail)
+        else:
+            status = 422 if phase == "input" else 500
+            message = f"{type(error).__name__}: {error}"
+        message = without_storage_paths(message).encode(errors="backslashreplace").decode()
+        return {"error": message, "phase": phase, "status": status}, status, headers
 
 
 async def _call(

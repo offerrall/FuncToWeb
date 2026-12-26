@@ -43,11 +43,16 @@ Use the HTTP status to distinguish data from failure.
 | --- | --- | --- |
 | 200 | Success | One [result](outputs.md) |
 | 415 or 422 | input | Media type, arguments or decoding failed before invocation |
-| 500 | execution | The function raised |
+| 400–599 | execution | The function raised a Starlette `HTTPException` with this status |
+| 500 | execution | Any other exception during invocation |
 | 500 | output | The result failed validation, encoding or publication |
 
-Errors carry `error`, `phase` and `status`. Inspect state before retrying after
-a 500 or a disconnect. For file inputs see [Files](files.md).
+Errors carry `error`, `phase` and `status`. For example, raising
+`starlette.exceptions.HTTPException(404, "Program not found")` in a read or
+action returns HTTP 404 with `{"error":"Program not found","phase":"execution","status":404}`.
+GET and POST responses also include any headers supplied on the exception.
+An open stream reports the error in its terminal event and keeps its original headers.
+Inspect state before retrying after execution, output failure or a disconnect. For file inputs see [Files](files.md).
 
 ## Streaming
 

@@ -96,8 +96,8 @@ def _routes(
     theme: Theme,
 ) -> list[Route]:
     async def invoke_data(request: Request, data: dict[str, Any]) -> JSONResponse:
-        value, status = await execute(web_function, data, prefix=request.scope.get("root_path", ""))
-        return JSONResponse(value, status_code=status)
+        value, status, headers = await execute(web_function, data, prefix=request.scope.get("root_path", ""))
+        return JSONResponse(value, status_code=status, headers=headers)
 
     if web_function.read_path is not None:
         names = PARAMETER.findall(web_function.read_path)

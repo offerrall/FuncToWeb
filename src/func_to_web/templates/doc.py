@@ -22,7 +22,7 @@ def doc_of(functions: Iterable[WebFunction], *, title: str, uploads: bool, retur
              "POST <base_url>/<slug>/invoke with Content-Type: application/json and an object of arguments.",
              "POST <base_url>/<slug>/invoke-stream emits start, print and a terminal result or error.",
              "HTTP 200 returns the JSON value directly. Arrays are single values. None is null.",
-             "415/422 input failed before execution. 500 execution or output errors may follow side effects.",
+             "Input errors (415/422) precede execution. Functions may raise HTTP errors (400-599).",
              "Errors include error, phase and status. Check state before retrying.", ""]
     if uploads:
         lines += ["POST <base_url>/upload with raw bytes and X-File-Reference. Pass the reference as the file argument."]
