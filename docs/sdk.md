@@ -1,7 +1,10 @@
 # Browser SDK
 
 Import the module served by the mounted application. These calls assume
-the space lives at `/tools`. Use the same version on the host and in the iframe.
+the space lives at `/tools`. Serve the host and iframe from the same origin
+(scheme, hostname and port) and use the same SDK version. Modal and iframe
+messages are limited to that origin. Invocation requests reject redirects.
+Use only public data in `prefill`, which is serialized into the URL.
 
 ```js
 import { call, callStream, openModal } from "/tools/static/sdk.js";

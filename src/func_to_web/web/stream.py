@@ -12,7 +12,7 @@ from func_to_web.web.print_capture import PrintCapture
 POLL_SECONDS: float = 0.05
 
 SSE_HEADERS: dict[str, str] = {
-    "Cache-Control": "no-cache",
+    "Cache-Control": "no-store",
     "X-Accel-Buffering": "no",
 }
 

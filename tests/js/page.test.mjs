@@ -685,7 +685,7 @@ test("an embedded page announces that it is ready", async () => {
     assert.deepEqual(kinds(page), ["ready"]);
     assert.deepEqual(page.posted[0], {
         data: { v: 1, kind: "ready", slug: "add" },
-        targetOrigin: "*",
+        targetOrigin: "http://host",
     });
 });
 

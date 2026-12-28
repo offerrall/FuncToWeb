@@ -106,6 +106,15 @@ async function run(body) {
     if (printed) stdout.follow();
 }
 
+function clearPasswords() {
+    for (const input of fields.querySelectorAll("[data-pth-password]")) {
+        input.value = "";
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+}
+
+globalThis.addEventListener("pagehide", clearPasswords);
+
 const submit = document.getElementById("submit");
 
 submit.addEventListener("click", async () => {
@@ -144,7 +153,9 @@ submit.addEventListener("click", async () => {
         submit.disabled = true;
 
         try {
-            await run(form.read());
+            const args = form.read();
+            clearPasswords();
+            await run(args);
         } finally {
             submit.disabled = false;
         }

@@ -50,6 +50,14 @@ def referenced_plan(signature: Signature) -> dict[str, Any]:
     return with_references(plan_of(signature), _stored_reference)
 
 
+def _has_password(value: Any) -> bool:
+    if isinstance(value, dict):
+        if value.get("kind") == "str":
+            return value["options"].get("password") is True
+        return any(_has_password(v) for key, v in value.items() if key != "default")
+    return isinstance(value, list) and any(map(_has_password, value))
+
+
 @dataclass(frozen=True)
 class WebFunction:
     """A callable prepared for the web: schema, plan and page compiled once.
@@ -71,6 +79,7 @@ class WebFunction:
     plan: dict[str, Any] = field(init=False)
     html: str = field(init=False)
     return_parser: ReturnParser = field(init=False)
+    private_fields: frozenset[str] = field(init=False, repr=False)
 
     def __post_init__(self) -> None:
         if not callable(self.fn):
@@ -160,6 +169,9 @@ class WebFunction:
         object.__setattr__(self, "name", name)
         object.__setattr__(self, "description", description)
         object.__setattr__(self, "slug", slug)
+        private = frozenset(item["name"] for item in plan.get("fields", ())
+                            if _has_password(item["node"]))
+        object.__setattr__(self, "private_fields", private)
         object.__setattr__(self, "schema", schema)
         object.__setattr__(self, "inputs", inputs)
         object.__setattr__(self, "plan", plan)
@@ -241,6 +253,12 @@ def page_of(
 
     if web_function.read_path is not None:
         raise ValueError("a Read has no form")
+
+    if web_function.private_fields:
+        if autorun:
+            raise ValueError("Forms with passwords require manual submission")
+        if prefill and web_function.private_fields.intersection(prefill):
+            raise ValueError("Cannot prefill parameters containing passwords")
 
     if type(hidden) is str:
         raise TypeError("hidden must be an iterable of str, not a single str")

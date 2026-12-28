@@ -72,12 +72,12 @@ def media_type(filename: str) -> str:
     return "image/png" if filename.lower().endswith(".png") else "application/octet-stream"
 
 
-def _has_file_hint(value: Any) -> bool:
+def _has_input_marker(value: Any, marker: str) -> bool:
     if isinstance(value, list):
-        return any(map(_has_file_hint, value))
+        return any(_has_input_marker(item, marker) for item in value)
     if isinstance(value, dict):
-        return ((value.get("type") == "str" and "file_hint" in value)
-                or any(map(_has_file_hint, value.values())))
+        return ((value.get("type") == "str" and marker in value)
+                or any(_has_input_marker(item, marker) for item in value.values()))
     return False
 
 
@@ -94,7 +94,9 @@ class ReturnParser:
     def document(self) -> dict[str, Any]:
         if self.schema is not None:
             data = self.schema.to_dict()
-            if _has_file_hint(data):
+            if _has_input_marker(data, "is_password"):
+                raise ReturnContractError("IsPassword is input-only")
+            if _has_input_marker(data, "file_hint"):
                 raise ReturnContractError("FileHint is input-only. Use Download for returned files")
         elif self.download:
             data = {"kind": "file", "fields": ["url", "filename", "reference", "media_type"],

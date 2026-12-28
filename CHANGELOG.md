@@ -1,5 +1,19 @@
 # Changelog
 
+## 3.1.0 - 2026-12-28
+
+- Treat `IsPassword()` as a private input throughout a form, including lists
+  and nested records. Add masked multiline input with `Rows(n)` via
+  PyTypeHintWeb 1.8.0. Clear secret controls on submission and page exit.
+- Reject nonempty secret defaults, prefill of private parameters, automatic
+  submission of private forms and password annotations on outputs.
+- Suppress standard output and replace exception details with a generic error
+  for private calls. Successful results remain public.
+- **Integration change.** Embed forms only on the same origin. Check iframe
+  messages in both directions, reject foreign browser origins on private
+  calls and refuse redirects on SDK invocation requests.
+- Disable caching for dynamic responses and revalidate static assets.
+
 ## 3.0.1 - 2026-12-26
 
 - Preserve the status, detail and headers of Starlette HTTP errors (400–599)

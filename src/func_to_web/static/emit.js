@@ -31,7 +31,10 @@ export function emit(kind, payload = {}) {
 
     if (parent === null) return;
 
-    parent.postMessage({ v: VERSION, kind, slug: slug(), ...payload }, "*");
+    const origin = globalThis.window.location.origin;
+    if (origin && origin !== "null") {
+        parent.postMessage({ v: VERSION, kind, slug: slug(), ...payload }, origin);
+    }
 }
 
 

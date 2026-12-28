@@ -32,4 +32,7 @@ def doc_of(functions: Iterable[WebFunction], *, title: str, uploads: bool, retur
         route = f"GET {fn.read_path}" if fn.read_path else f"POST /{fn.slug}/invoke"
         summary = fn.description.splitlines()[0] if fn.description else ""
         lines.append(f"{fn.slug}  {route}  {summary}".rstrip())
+        if fn.private_fields:
+            private = ", ".join(sorted(fn.private_fields))
+            lines.append(f"  Private inputs ({private}) belong only in the POST body. Never log or prefill them.")
     return "\n".join(lines) + "\n"

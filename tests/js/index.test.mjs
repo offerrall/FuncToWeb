@@ -50,7 +50,7 @@ function open(slugs, { hash = "", prefix = "" } = {}) {
         loads,
         frame,
         navRemoved: false,
-        location: { hash },
+        location: { hash, origin: ORIGIN },
         replaced: [],
         active: () => links.filter((link) => link.active)
             .map((link) => link.dataset.slug),
@@ -69,7 +69,7 @@ function open(slugs, { hash = "", prefix = "" } = {}) {
             index.post({ v: 1, kind: "ready", slug });
         },
         post(data, source = frame) {
-            listeners.message({ source, data });
+            listeners.message({ source, data, origin: ORIGIN });
         },
     };
     const document = {

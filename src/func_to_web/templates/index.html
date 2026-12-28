@@ -195,7 +195,7 @@ function show(slug) {
 // Every page announces itself with `ready`, so the sidebar and the hash follow
 // it; replaceState fires no hashchange, which would reload the prefilled page.
 addEventListener("message", (event) => {
-    if (event.source !== view.contentWindow) return;
+    if (event.source !== view.contentWindow || event.origin !== location.origin || event.origin === "null") return;
 
     const message = event.data;
 

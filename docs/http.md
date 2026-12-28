@@ -50,7 +50,11 @@ Use the HTTP status to distinguish data from failure.
 Errors carry `error`, `phase` and `status`. For example, raising
 `starlette.exceptions.HTTPException(404, "Program not found")` in a read or
 action returns HTTP 404 with `{"error":"Program not found","phase":"execution","status":404}`.
-GET and POST responses also include any headers supplied on the exception.
+Ordinary GET and POST responses also include any headers supplied on the exception.
+[Private inputs](security.md#private-inputs) change this behavior. Private calls
+keep the failure phase and status with a generic message, omit exception headers
+and suppress print events. A foreign browser origin on a private POST returns 403.
+Dynamic responses use `Cache-Control: no-store`.
 An open stream reports the error in its terminal event and keeps its original headers.
 Inspect state before retrying after execution, output failure or a disconnect. For file inputs see [Files](files.md).
 

@@ -72,7 +72,7 @@ EXPECTED_CLASSIFIERS = (
 
 EXPECTED_RUNTIME_REQUIREMENTS = (
     "pytypehint>=1.4,<2",
-    "pytypehintweb>=1.7,<2",
+    "pytypehintweb>=1.8,<2",
     "starlette>=0.49.3,<2",
     "uvicorn>=0.38,<1",
 )

@@ -95,7 +95,7 @@ These constrain the value:
 | `Pattern(value, message=None)` | a text matching a regular expression; `message` is the error shown |
 | `FileHint(extensions=(), min_size=None, max_size=None)` | a file; see [Files](files.md) |
 
-These only change how the field looks:
+### Presentation and form behavior
 
 | Atom | What it does |
 | --- | --- |
@@ -103,7 +103,7 @@ These only change how the field looks:
 | `Step(value)` | the step of a number's arrows |
 | `Slider(show_value=True)` | a slider instead of a number box |
 | `Rows(value)` | a multi-line text box of that height |
-| `IsPassword()` | a hidden text |
+| `IsPassword()` | a [private input](security.md#private-inputs), masked and optionally multiline with `Rows` |
 | `OptionalToggle(enabled)` | whether an `X \| None` field starts on |
 | `Extra(key, value)` | a namespaced pair stored on the field, for your own code; FuncToWeb ignores it |
 
@@ -146,9 +146,8 @@ The complete catalog of types and atoms is in
 
 ## Limits
 
-- Two atoms that need different controls cannot be combined: `Rows` with
-  `Choices` or `IsPassword`, and `Slider` or `Choices` with `Placeholder`, or
-  `Choices` with `Slider`.
+- `Choices` cannot be combined with `Rows`, `IsPassword`, `Placeholder` or
+  `Slider`. A slider cannot have a placeholder.
 - A file field takes no text atoms (`Pattern`, `Placeholder`, `Rows`...).
 - An `int` beyond JavaScript's safe range (±2⁵³−1), a dataclass with no fields
   and a dataclass that contains itself are rejected when the application is

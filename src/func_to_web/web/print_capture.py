@@ -15,7 +15,8 @@ _lock = Lock()
 
 
 class PrintCapture:
-    def __init__(self) -> None:
+    def __init__(self, *, discard: bool = False) -> None:
+        self.discard = discard
         self._chunks: Queue[str] = Queue()
 
     def write(self, text: str) -> None:
@@ -67,6 +68,8 @@ class _Dispatcher:
         capture = _by_thread.get(get_ident()) or _current.get()
 
         if capture is not None:
+            if capture.discard:
+                return len(text)
             capture.write(text)
 
         return self._original.write(text)

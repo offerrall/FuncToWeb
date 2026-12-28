@@ -4,6 +4,11 @@ A form can open with values already filled in, some fields hidden, or running
 by itself. These options belong to one opening of the page; the function does
 not change.
 
+**Use only public values.** The URL already contains the prefill when the
+server receives it. A form with [private inputs](security.md#private-inputs)
+rejects `autorun` and any prefill of a parameter containing a password, even
+if the password is nested and omitted from that parameter.
+
 ```text
 GET /edit_user/?prefill={"name": "Ana", "age": 32}&hidden=["age"]
 ```

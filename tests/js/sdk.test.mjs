@@ -1352,3 +1352,23 @@ test("null counts as a completed modal result", async () => {
     announce(bus, modal, message("result", { result: null }));
     assert.deepEqual(await modal.closed, { completed: true, result: null });
 });
+
+test("listen rejects foreign messages even from the tracked window", () => {
+    const doc = installDocument();
+    const frame = embed(doc.body, FUNCTION);
+    frame.contentWindow = {};
+    const channel = listen(frame);
+    const data = {v: 1, kind: "result", result: "example"};
+    messaging().send(frame.contentWindow, data, "https://example.org");
+    assert.equal(channel.cache.completed, false);
+    messaging().send(frame.contentWindow, data);
+    assert.equal(channel.cache.completed, true);
+    channel.stop();
+});
+
+test("foreign frames fail before the browser loads a form", () => {
+    const doc = installDocument();
+    assert.throws(() => embed(doc.body, "http://host:8080/tools"), /same origin/);
+    assert.throws(() => openModal("https://example.org/tools"), /same origin/);
+    assert.equal(doc.body.children.length, 0);
+});

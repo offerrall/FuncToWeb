@@ -186,6 +186,10 @@ export class FakeElement extends Listeners {
         return this.tagName === selector.toUpperCase();
     }
 
+    querySelectorAll(selector) {
+        return walk(this).filter(node => node !== this && node.matches(selector));
+    }
+
     querySelector(selector) {
         for (const node of walk(this)) {
             if (node !== this && node.matches(selector)) return node;
@@ -312,8 +316,8 @@ export function installMessaging() {
     };
 
     bus = {
-        send(source, data) {
-            listeners.dispatch("message", { source, data });
+        send(source, data, origin = "http://host") {
+            listeners.dispatch("message", { source, data, origin });
         },
         count() {
             return (listeners.listeners.get("message") ?? new Set()).size;
@@ -333,6 +337,8 @@ export function installDocument() {
     const document = new FakeDocument();
 
     globalThis.HTMLElement = FakeElement;
+    document.baseURI = "http://host/";
+    globalThis.location = {origin: "http://host"};
     globalThis.document = document;
 
     installMessaging();
@@ -347,7 +353,7 @@ export function installWindow({ embedded = false, pathname = "/add/" } = {}) {
 
     const window = {
         location: {
-            pathname,
+            origin: "http://host", pathname,
             assign(href) {
                 assigned.push(href);
             },

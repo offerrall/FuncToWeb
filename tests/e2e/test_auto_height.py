@@ -66,17 +66,15 @@ def test_auto_height_can_be_disabled(page, app_factory, live_server):
     assert page.evaluate("opened.iframe.getBoundingClientRect().height") == 600
 
 
-def test_auto_height_works_across_origins(page, app_factory, live_server):
+def test_forms_require_a_same_origin_parent(page, app_factory, live_server):
     app = app_factory(report)
-    app.add_route("/host", lambda request: HTMLResponse('<div id="slot"></div>'))
+    app.add_route("/host", lambda request: HTMLResponse("<div></div>"))
     origin = live_server(app)
     page.goto(f"{origin}/host")
-    page.evaluate("""async (url) => {
-        const sdk = await import('/static/sdk.js');
-        window.frame = sdk.embed('#slot', url);
-    }""", origin.replace("127.0.0.1", "localhost") + "/report")
-    page.wait_for_function("frame.style.height !== ''")
-    child = page.frame_locator("iframe")
-    child.locator("#submit").wait_for()
-    assert page.evaluate("frame.contentDocument === null")
-    assert page.evaluate("frame.getBoundingClientRect().height") > 100
+    with page.expect_event("console", predicate=lambda msg: "frame-ancestors" in msg.text):
+        page.evaluate("""url => {
+            const frame = document.createElement('iframe');
+            frame.src = url;
+            document.body.append(frame);
+        }""", origin.replace("127.0.0.1", "localhost") + "/report/")
+    assert page.frame_locator("iframe").locator("#submit").count() == 0

@@ -235,6 +235,7 @@ function posted(url, args, signal) {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(args),
+        redirect: "error",
         signal,
     };
 }
@@ -407,7 +408,13 @@ export function embed(target, url, options = {}) {
     styled();
 
     frame.className = "ftw-frame";
-    frame.src = pageUrl(url, options);
+    const src = pageUrl(url, options);
+    const targetUrl = new URL(src, globalThis.document.baseURI);
+    if (!["http:", "https:"].includes(targetUrl.protocol)
+            || targetUrl.origin !== globalThis.location.origin) {
+        throw new FuncToWebError("Embedded forms require the same origin");
+    }
+    frame.src = src;
     frame.title = options.title ?? "";
 
     parent.append(frame);
@@ -457,7 +464,8 @@ export function listen(iframe, handlers = {}) {
         const source = iframe.contentWindow;
 
         if (source === undefined || source === null) return;
-        if (event.source !== source) return;
+        if (event.source !== source || event.origin !== globalThis.location.origin
+                || event.origin === "null") return;
 
         const message = announced(event.data);
 

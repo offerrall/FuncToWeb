@@ -7,6 +7,7 @@ from urllib.parse import unquote_to_bytes
 
 from pytypehintweb import STATIC
 from starlette.applications import Starlette
+from starlette.datastructures import MutableHeaders
 from starlette.exceptions import HTTPException
 from starlette.requests import Request
 from starlette.responses import (
@@ -18,7 +19,7 @@ from starlette.responses import (
     StreamingResponse,
 )
 from starlette.routing import Route
-from starlette.types import ASGIApp, Receive, Scope, Send
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from func_to_web.config import checked_returns_dir, checked_uploads_dir
 from func_to_web.models.function import WebFunction, build_prefill, page_of
@@ -41,7 +42,8 @@ from func_to_web.web.upload import (
     uploader,
 )
 
-STATIC_CACHE: str = "public, max-age=3600"
+STATIC_CACHE: str = "no-cache"
+FRAME_POLICY = {"Content-Security-Policy": "frame-ancestors 'self'", "X-Frame-Options": "SAMEORIGIN"}
 
 STATIC_ROOTS: tuple[Path, ...] = (
     Path(str(files("func_to_web").joinpath("static"))).resolve(),
@@ -56,7 +58,7 @@ STATIC_TYPES: dict[str, str] = {
 
 
 class DefensivePaths:
-    """Reject dot segments before the router normalizes them into another URL."""
+    """Reject dot segments and apply the response policy to the mounted space."""
 
     def __init__(self, app: ASGIApp) -> None:
         self.app = app
@@ -71,7 +73,16 @@ class DefensivePaths:
             await response(scope, receive, send)
             return
 
-        await self.app(scope, receive, send)
+        async def secure(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                headers = MutableHeaders(scope=message)
+                headers["X-Content-Type-Options"] = "nosniff"
+                headers["Referrer-Policy"] = "no-referrer"
+                if headers.get("cache-control") != STATIC_CACHE or "etag" not in headers:
+                    headers["Cache-Control"] = "no-store"
+            await send(message)
+
+        await self.app(scope, receive, secure)
 
 
 def static_asset(name: str) -> Path | None:
@@ -133,7 +144,10 @@ def _routes(
 
         if (not raw and not names and not autorun
                 and not hide_title and not hide_description and not hide_submit):
-            return HTMLResponse(base)
+            return HTMLResponse(base, headers=FRAME_POLICY)
+
+        if web_function.private_fields.intersection(raw):
+            raise HTTPException(400, "Cannot prefill parameters containing passwords")
 
         try:
             values = (build_prefill(web_function.schema, raw,
@@ -144,17 +158,28 @@ def _routes(
                                autorun=autorun, hide_title=hide_title,
                                hide_description=hide_description,
                                hide_submit=hide_submit, theme=theme)
-            return HTMLResponse(rendered)
+            return HTMLResponse(rendered, headers=FRAME_POLICY)
         except (TypeError, ValueError, FileNotFoundError) as error:
+            if web_function.private_fields:
+                raise HTTPException(400, "Invalid private form options") from None
             raise HTTPException(
                 400, without_storage_paths(str(error))
             ) from error
 
+    async def body(request: Request) -> dict[str, Any]:
+        if web_function.private_fields:
+            origins = request.headers.getlist("origin")
+            expected = f"{request.url.scheme}://{request.headers.get('host', '')}"
+            if ((origins and origins != [expected])
+                    or request.headers.get("sec-fetch-site", "same-origin") != "same-origin"):
+                raise HTTPException(403, "Use the same origin for private forms")
+        return await json_body(request)
+
     async def invoke(request: Request) -> JSONResponse:
-        return await invoke_data(request, await json_body(request))
+        return await invoke_data(request, await body(request))
 
     async def invoke_stream(request: Request) -> StreamingResponse:
-        data = await json_body(request)
+        data = await body(request)
         return stream(web_function, data, capture_prints=capture_prints,
                       prefix=request.scope.get("root_path", ""))
 
@@ -171,6 +196,8 @@ async def json_body(request: Request) -> dict[str, Any]:
     # no type at all, without asking first. Not as JSON: the browser asks this
     # server for permission, and nothing here grants it.
     declared = request.headers.get("content-type", "")
+    if len(request.headers.getlist("content-type")) != 1:
+        raise HTTPException(415, "Content-Type must be application/json")
 
     if declared.split(";")[0].strip().lower() != "application/json":
         raise HTTPException(415, "Content-Type must be application/json")
@@ -305,7 +332,7 @@ def app_of(
         return response
 
     def index(request: Request) -> HTMLResponse:
-        return HTMLResponse(index_of(web_functions, ".", chosen))
+        return HTMLResponse(index_of(web_functions, ".", chosen), headers=FRAME_POLICY)
 
     routes.extend([
         Route("/doc/{slug}", describe, methods=["GET"]),

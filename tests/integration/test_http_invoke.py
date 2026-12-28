@@ -279,7 +279,7 @@ def test_every_answer_is_json(client_factory, scalar, failing):
 def test_an_answer_is_never_cached(adder):
     response = adder.post("/add/invoke", json={"a": 1})
 
-    assert "cache-control" not in response.headers
+    assert response.headers["cache-control"] == "no-store"
     assert "etag" not in response.headers
 
 

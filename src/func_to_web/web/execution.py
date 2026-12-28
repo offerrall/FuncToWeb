@@ -22,6 +22,17 @@ async def execute(
     capture: PrintCapture | None = None,
     prefix: str = "",
 ) -> Execution:
+    if web_function.private_fields:
+        # The context follows asyncio.to_thread and covers validation and encoding too.
+        with PrintCapture(discard=True).capture_async():
+            return await _execute(web_function, data, None, prefix)
+    return await _execute(web_function, data, capture, prefix)
+
+
+async def _execute(
+    web_function: WebFunction, data: dict[str, Any],
+    capture: PrintCapture | None, prefix: str,
+) -> Execution:
     phase = "input"
     try:
         values = decode(web_function.schema, data, file_resolver=stored_file, file_check=checked_size)
@@ -31,6 +42,11 @@ async def execute(
         phase = "output"
         return web_function.return_parser.encode(value, prefix), 200, None
     except Exception as error:
+        if web_function.private_fields:
+            status = 422 if phase == "input" else 500
+            if phase == "execution" and isinstance(error, HTTPException) and 400 <= error.status_code < 600:
+                status = error.status_code
+            return {"error": "Private request failed", "phase": phase, "status": status}, status, None
         headers = None
         if phase == "execution" and isinstance(error, HTTPException) and 400 <= error.status_code < 600:
             status = error.status_code
